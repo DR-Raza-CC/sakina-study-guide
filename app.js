@@ -225,7 +225,13 @@
   }
 
   // ---------------- router ----------------
-  function go(view, arg) { scrollTop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); VIEWS[view](arg); }
+  function go(view, arg) {
+    scrollTop(); if ("speechSynthesis" in window) speechSynthesis.cancel();
+    if (S.ttKey) { document.removeEventListener("keydown", S.ttKey); S.ttKey = null; }
+    var gate = screenGate(view);
+    if (gate) { S.view = gate; return VIEWS[gate]({ view: view, arg: arg }); }
+    S.view = view; VIEWS[view](arg);
+  }
 
   function boot() {
     $app.innerHTML = '<div class="loader"></div>';
@@ -372,42 +378,70 @@
     }).catch(function () {});
   }
 
-  VIEWS.home = function () {
+  VIEWS.home = function (opts) {
     syncFromServer();
-    var t = today(), done = !!(S.prog.days[t] && S.prog.days[t].spell);
+    opts = opts || {};
+    var t = today(), dt = S.prog.days[t] || {};
     var st = streak();
-    var mastered = Object.keys(S.prog.words).filter(function (k) { return S.prog.words[k].b >= MASTERED; }).length;
     var tricky = Object.keys(S.prog.words).filter(function (k) { var e = S.prog.words[k]; return e.x > 0 && e.b < 3; }).length;
     var monday = (function () { var d = new Date(); var day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); return ymd(d); })();
     var week = ["M", "T", "W", "T", "F", "S", "S"].map(function (l, i) {
       var d = addDays(monday, i), on = S.prog.days[d] && S.prog.days[d].spell;
       return '<div class="d">' + l + '<div class="dot ' + (on ? "on" : "") + (d === t ? " today" : "") + '">' + (on ? "🔥" : "") + "</div></div>";
     }).join("");
+    var bookWeek = [0, 1, 2, 3, 4, 5, 6].some(function (i) { var r = S.prog.days[addDays(monday, i)]; return r && r.books; });
     var add = S.prog.maths.add, mult = S.prog.maths.mult;
     var school = (S.prog.school || []).length;
+    var todo = homeworkToDo(), finished = homeworkFinished();
+    // weekly items: [id, emoji, colour, title, subtitle, done]
+    var weekly = [
+      ["spell", "✏️", "teal", "Today's spellings", dt.spell ? "Done today! Come back tomorrow." : "Keep your streak going! 🔥 " + st + (school ? " · " + school + " school words" : ""), !!dt.spell],
+      tricky ? ["tricky", "🎯", "coral", "Tricky words", dt.tricky ? "Done today!" : tricky + " words to practise" + (streakFor("tricky") ? " · 🔥 " + streakFor("tricky") : ""), !!dt.tricky] : null,
+      ["tt", "⚡", "sun", "Times tables", dt.tt ? "Done today! " + goalCount("tt") + " of 3 this week" : ttLabel() + " · " + Math.min(goalCount("tt"), 3) + " of 3 this week", !!dt.tt],
+      ["read", "📚", "plum", "Reading time", dt.read ? "Read today! " + goalCount("read") + " of 5 days" : "20 minutes with a book · " + Math.min(goalCount("read"), 5) + " of 5 days", !!dt.read],
+      ["island", "🏝️", "teal", "Maths Island", goalCount("path") >= 2 ? "Done this week! ⭐" : (islandNext() >= 0 ? "Next: " + ISLAND[islandNext()].title : "Replay a stop") + " · " + Math.min(goalCount("path"), 2) + " of 2", goalCount("path") >= 2],
+      ["nums", "🔢", "sky", "Number families", dt.nums ? "Done today!" : "➕ Level " + (add.level + 1) + " · ✖️ Level " + (mult.level + 1) + (streakFor("nums") ? " · 🔥 " + streakFor("nums") : ""), !!dt.nums]
+    ].filter(Boolean);
+    var wi = 0;
     $app.innerHTML =
       '<div class="hello"><div class="avatar">🦊</div><div><h1>Hi ' + esc(S.child.name) + '!</h1><div class="muted">' + greeting() + '</div></div><div class="spacer"></div><button class="iconbtn" id="out" aria-label="Sign out">⏻</button></div>' +
+      screenMeter() +
       '<div class="stats"><div class="stat"><div class="big">🔥 ' + st + '</div><div class="lbl">day streak' + (S.prog.best > st ? " · best " + S.prog.best : "") + '</div></div>' +
       '<div class="stat"><div class="big">⭐ ' + (S.prog.stars || 0) + '</div><div class="lbl">stars</div></div></div>' +
-      '<div class="card" style="margin-bottom:16px"><h3>This week</h3><div class="week">' + week + "</div></div>" +
-      homeworkTiles() +
-      '<button class="tile" id="spell"><div class="emoji bg-teal">✏️</div><div><div class="t">Today\'s spellings</div><div class="s">' +
-      (done ? "Done today! Come back tomorrow." : "Keep your streak going!") + (school ? " · " + school + " school words" : "") + "</div></div>" +
-      (done ? '<span class="badge">✓ Done</span>' : "") + "</button>" +
-      (tricky ? '<button class="tile" id="tricky"><div class="emoji bg-coral">🎯</div><div><div class="t">Tricky words</div><div class="s">' + tricky + " words to practise" + (streakFor("tricky") ? " · 🔥 " + streakFor("tricky") : "") + "</div></div></button>" : "") +
-      '<button class="tile" id="book"><div class="emoji bg-sun">📖</div><div><div class="t">My book quiz</div><div class="s">Take a photo, answer 10 questions</div></div></button>' +
-      '<button class="tile" id="nums"><div class="emoji bg-sky">🔢</div><div><div class="t">Number families</div><div class="s">➕ Level ' + (add.level + 1) + " · ✖️ Level " + (mult.level + 1) + (streakFor("nums") ? " · 🔥 " + streakFor("nums") : "") + "</div></div></button>" +
-      '<button class="tile" id="stk"><div class="emoji bg-sun">📒</div><div><div class="t">My sticker book</div><div class="s">' + Object.keys(S.prog.stickers || {}).length + " stickers · keep a streak to win more!</div></div></button>" +
-      petsStrip() +
-      '<p class="muted center">' + mastered + " words mastered so far 🏆</p>";
+      // 1. homework
+      '<h2 class="sec">📝 Homework</h2>' +
+      (todo.length ? homeworkTiles(todo)
+        : '<div class="card center alldone"><div style="font-size:40px">🎉</div><b>All your homework is done!</b><p class="muted" style="margin:4px 0 0">Try your weekly practice below.</p></div>') +
+      // 2. weekly
+      '<h2 class="sec" id="weekly">🌟 Weekly practice</h2>' +
+      '<div class="weeklybox' + (opts.weekly ? " glow" : "") + '">' + weeklyEggHtml() + '<div class="week">' + week + "</div>" +
+      weekly.map(function (w) {
+        var call = !w[5] ? " call" : "", delay = !w[5] ? ' style="--d:' + (wi++ * 0.6) + 's"' : "";
+        return '<button class="tile wk' + call + '" id="' + w[0] + '"' + delay + '><div class="emoji bg-' + w[2] + '">' + w[1] + '</div><div><div class="t">' + w[3] + '</div><div class="s">' + w[4] + "</div></div>" +
+          (w[5] ? '<span class="badge">✓ Done</span>' : '<span class="badge go">Go!</span>') + "</button>";
+      }).join("") + "</div>" +
+      // 3. collection
+      '<h2 class="sec">🐾 My collection</h2>' +
+      '<div class="row2"><button class="tile mini" id="album"><div class="emoji bg-plum">🐣</div><div><div class="t">Pet album</div><div class="s">' + myPets().length + " pets</div></div></button>" +
+      '<button class="tile mini" id="stk"><div class="emoji bg-sun">📒</div><div><div class="t">Stickers</div><div class="s">' + Object.keys(S.prog.stickers || {}).length + " stickers</div></div></button></div>" +
+      // 4. done
+      (finished.length ? '<h2 class="sec">✅ Done</h2><div class="card donelist">' + finished.map(function (hw) {
+        var p = (hwState(hw.id).pet || {});
+        return '<button class="donerow" data-done="' + esc(hw.id) + '"' + (hw.done ? " disabled" : "") + '><span class="dicon">' + (p.hatched ? creatureSvg(petById(p.kind), 40) : "⭐") + '</span><span><b>' + esc(hw.title) + '</b><br><small class="muted">' + (daysUntil(hw.due) > 0 ? "All done · hand in " : "Handed in ") + niceDate(hw.due) + (p.hatched ? " · hatched " + esc(p.name) : "") + "</small></span><span class=\"tick\">✓</span></button>";
+      }).join("") + "</div>" : "");
     on("#out", "click", function () { if (confirm("Sign out?")) signOut(); });
-    on("#spell", "click", function () { go(done ? "spellDone" : "spellStart"); });
+    on("#spell", "click", function () { go(dt.spell ? "spellDone" : "spellStart"); });
     on("#tricky", "click", function () { go("trickyStart"); });
-    on("#book", "click", function () { go("book"); });
+    on("#tt", "click", function () { go("tt"); });
+    on("#read", "click", function () { go("reading"); });
+    on("#island", "click", function () { go("island"); });
+    on("#wegg", "click", function () { if (dayGoalsMet()) go("weekHatch"); else toast("Finish today's spellings, times tables and reading to hatch it!"); });
     on("#nums", "click", function () { go("numbers"); });
-    wirePetsStrip();
+    on("#album", "click", function () { go("album"); });
     on("#stk", "click", function () { go("stickers", { back: function () { go("home"); } }); });
     $$("[data-hw]").forEach(function (b) { b.addEventListener("click", function () { go("hwHub", b.getAttribute("data-hw")); }); });
+    $$("[data-done]").forEach(function (b) { b.addEventListener("click", function () { go("hwHub", b.getAttribute("data-done")); }); });
+    if (opts.weekly) setTimeout(function () { var w = $("#weekly"); if (w) w.scrollIntoView({ behavior: "smooth" }); }, 80);
   };
   function greeting() {
     var h = new Date().getHours();
@@ -994,7 +1028,7 @@
       '</select><p class="muted" style="margin-top:6px">Earlier weeks are still taught afterwards.</p>' +
       '<div style="height:10px"></div><button class="btn block ghost" id="saveSet">Save</button></div>' +
       '<div class="card"><h3>📖 Book quizzes</h3>' + (p.books.length ? "<table><tr><th>Date</th><th>Book</th><th>Score</th></tr>" + p.books.slice(-10).reverse().map(function (b) { return "<tr><td>" + niceDate(b.date) + "</td><td>" + esc(b.title) + "</td><td>" + b.score + "/" + b.total + "</td></tr>"; }).join("") + "</table>" : '<p class="muted">No book quizzes yet.</p>') + "</div>" +
-      parentHomework(p) +
+      parentHomework(p) + parentTargets(p, cs) +
       '<div class="card"><h3>🔢 Number families</h3><table><tr><th></th><th>Level</th><th>Recent</th></tr>' + mathRow("add", "➕➖") + mathRow("mult", "✖️➗") + "</table></div>" +
       '<div class="card"><h3>Manage</h3><div class="row wrap"><button class="btn small ghost" id="rename">Rename</button><button class="btn small ghost" id="pin">Reset PIN</button><button class="btn small ghost" id="reset">Reset progress</button><button class="btn small danger" id="del">Remove</button></div></div>';
     wireBack(function () { go("parent"); });
@@ -1008,7 +1042,9 @@
       }).filter(function (x) { return x.word; });
       put({ school: list }, "School spellings saved");
     });
-    on("#saveSet", "click", function () { put({ settings: { newPerDay: +$("#npd").value, testLen: +$("#tl").value, startWeek: $("#sw").value } }, "Saved"); });
+    var allSet = function () { return { newPerDay: +$("#npd").value, testLen: +$("#tl").value, startWeek: $("#sw").value, screenLimit: +$("#slim").value, breakEvery: +$("#sbrk").value }; };
+    on("#saveSet", "click", function () { put({ settings: allSet() }, "Saved"); });
+    on("#saveScreen", "click", function () { put({ settings: allSet() }, "Screen time saved"); });
     on("#rename", "click", function () { var n = prompt("New name", c.name); if (n) put({ name: n }, "Renamed"); });
     on("#pin", "click", function () { var n = prompt("New PIN for " + c.name + " (4–8 numbers)"); if (n) put({ pin: n }, "PIN changed"); });
     on("#reset", "click", function () { if (confirm("Reset all of " + c.name + "'s progress? This can't be undone.")) put({ resetProgress: true }, "Progress reset"); });
@@ -1017,6 +1053,35 @@
       api("/parent/child/" + id, { method: "DELETE" }).then(function () { toast("Removed"); go("parent"); }).catch(function (e) { alert(e.message); });
     });
   };
+
+  function parentTargets(p, cs) {
+    var days = []; for (var i = 6; i >= 0; i--) days.push(addDays(today(), -i));
+    var ws = weekStart(), inWeek = function (d) { return d >= ws; };
+    var tt = p.tt || { level: 0, gold: {}, big: [], facts: {} }, lv = Math.min(tt.level || 0, TT_LEVELS.length - 1);
+    var rounds = Object.keys(p.days).filter(function (d) { return p.days[d].tt; }).sort().reverse().slice(0, 6);
+    var weak = Object.keys(tt.facts || {}).filter(function (k) { return tt.facts[k].w; }).sort(function (a, b) { return tt.facts[b].w - tt.facts[a].w; }).slice(0, 8);
+    var big = (tt.big || []).slice(-3).reverse();
+    var path = p.path || { best: {}, log: [] }, doneStops = ISLAND.filter(function (st) { return (path.best || {})[st.id]; });
+    var rd = (p.reading || {}).log || [];
+    var week = function (f) { return days.filter(function (d) { return inWeek(d) && p.days[d] && p.days[d][f]; }).length; };
+    var mins = days.map(function (d) { var r = p.days[d] || {}; return "<td>" + Math.round((r.screen || 0) / 60) + "</td>"; }).join("");
+    var rmins = days.map(function (d) { var r = p.days[d] || {}; return "<td>" + (r.readMins || 0) + "</td>"; }).join("");
+    var hdr = days.map(function (d) { return "<th>" + niceDate(d).split(" ")[0] + "</th>"; }).join("");
+    var sl = cs.screenLimit || 45, sb = cs.breakEvery || 15;
+    return '<div class="card"><h3>🎯 End of year targets</h3><p class="muted" style="margin-top:0">From the Autumn report. Weekly goals: times tables 3×, reading 5 days, Maths Island 2 stops. A daily egg hatches on days she does spellings, times tables and reading.</p>' +
+      '<table><tr><th>This week</th><th>Done</th></tr><tr><td>⚡ Times tables</td><td>' + week("tt") + ' / 3</td></tr><tr><td>📚 Reading 20 min</td><td>' + week("read") + " / 5</td></tr><tr><td>🏝️ Maths Island stops</td><td>" + (path.log || []).filter(function (e) { return e.date >= ws && e.pass; }).length + " / 2</td></tr></table></div>" +
+      '<div class="card"><h3>⚡ Times tables (2, 4, 8, 5, 10)</h3><p>' + ((tt.level || 0) >= TT_LEVELS.length ? "All levels mastered 🏆" : "Now on: <b>" + TT_LEVELS[lv].name + "</b> · gold rounds " + ((tt.gold || {})[lv] || 0) + "/" + TT_GOLD) + "</p>" +
+      (rounds.length ? "<table><tr><th>Day</th><th>Score</th><th>Time</th></tr>" + rounds.map(function (d) { var r = p.days[d].tt; return "<tr><td>" + niceDate(d) + "</td><td>" + r.score + "/" + r.total + "</td><td>" + fmtSecs(r.secs) + "</td></tr>"; }).join("") + "</table>" : '<p class="muted">No rounds yet.</p>') +
+      (weak.length ? '<p style="margin-top:10px"><b>Facts to practise</b></p><div class="chips">' + weak.map(function (k) { return '<span class="chip bad">' + k.replace("x", " × ") + "</span>"; }).join("") + "</div>" : "") +
+      '<p style="margin-top:10px"><b>Big Challenge</b> (100 questions, goal under 10:00): ' + (big.length ? big.map(function (b) { return b.score + "/100 in " + fmtSecs(b.secs); }).join(", ") : "not tried yet") + "</p></div>" +
+      '<div class="card"><h3>🏝️ Maths Island</h3><p>' + doneStops.length + " of " + ISLAND.length + " stops done</p>" +
+      '<div class="chips">' + ISLAND.map(function (st) { var b = (path.best || {})[st.id]; return '<span class="chip' + (b ? "" : " off") + '">' + st.emoji + " " + st.title + (b ? " " + "⭐⭐⭐".slice(0, b.stars) : "") + "</span>"; }).join("") + "</div></div>" +
+      '<div class="card"><h3>📚 Reading</h3><table><tr><th></th>' + hdr + "</tr><tr><td>Minutes</td>" + rmins + "</tr></table>" +
+      (rd.length ? rd.slice(-8).reverse().map(function (e) { return '<div class="logrow"><b>' + niceDate(e.date) + "</b> · " + esc(e.title || "Book") + " (" + esc(genre(e.genre).name) + ", " + e.mins + ' min)<br><small class="muted">' + esc(e.q) + "</small><br>" + esc(e.a) + "</div>"; }).join("") : '<p class="muted">No reading logged yet.</p>') + "</div>" +
+      '<div class="card"><h3>⏱️ Screen time</h3><table><tr><th></th>' + hdr + "</tr><tr><td>Minutes</td>" + mins + "</tr></table>" +
+      '<div class="row" style="margin-top:12px"><div style="flex:1"><label>Daily limit</label><select id="slim">' + [30, 45, 60, 75, 90, 120].map(function (n) { return "<option value=\"" + n + "\" " + (sl === n ? "selected" : "") + ">" + n + " min</option>"; }).join("") + '</select></div><div style="flex:1"><label>Break every</label><select id="sbrk">' + [10, 15, 20, 30].map(function (n) { return "<option value=\"" + n + "\" " + (sb === n ? "selected" : "") + ">" + n + " min</option>"; }).join("") + "</select></div></div>" +
+      '<p class="muted" style="margin-top:6px">Breaks last 5 minutes. The reading timer doesn\'t count as screen time, and reading stays open after the limit.</p><button class="btn block ghost" id="saveScreen">Save screen time</button></div>';
+  }
 
   // ---------------- homework ----------------
   (window.HOMEWORK || []).forEach(function (hw) {
@@ -1040,12 +1105,16 @@
     var n = daysUntil(due);
     return n > 1 ? "Hand in " + niceDate(due) + " · " + n + " days to go" : n === 1 ? "Hand in tomorrow!" : n === 0 ? "Hand in today!" : "Handed in " + niceDate(due);
   }
-  function homeworkTiles() {
-    return activeHomework().map(function (hw) {
+  function hwComplete(hw) { var n = hwMissions(hw).length; return hw.done || (n > 0 && hwDoneCount(hw, (S.prog.hw || {})[hw.id]) === n && !!(hwState(hw.id).pet || {}).hatched); }
+  // Homework still to do (or finished but egg not yet hatched).
+  function homeworkToDo() { return activeHomework().filter(function (hw) { return !hwComplete(hw); }); }
+  function homeworkFinished() { var todo = homeworkToDo(); return (window.HOMEWORK || []).filter(function (hw) { return todo.indexOf(hw) < 0; }).sort(function (a, b) { return a.due < b.due ? 1 : -1; }); }
+  function homeworkTiles(list) {
+    return list.map(function (hw, i) {
       var st = (S.prog.hw || {})[hw.id], d = hwDoneCount(hw, st), n = hwMissions(hw).length;
-      return '<button class="tile hwtile" data-hw="' + esc(hw.id) + '"><div class="emoji bg-plum">📝</div><div style="flex:1"><div class="t">Homework: ' + esc(hw.title) + '</div><div class="s">' + dueText(hw.due) + "</div>" +
+      return '<button class="tile hwtile' + (i === 0 ? " call" : "") + '" data-hw="' + esc(hw.id) + '"><div class="emoji bg-plum">' + (d === n ? "🥚" : "📝") + '</div><div style="flex:1"><div class="t">' + esc(hw.title) + '</div><div class="s">' + dueText(hw.due) + "</div>" +
         '<div class="hwdots">' + hwMissions(hw).map(function (m) { return '<span class="' + (onPaper(hw, (st || {})[m.id], m.id) ? "on" : "") + '">' + m.emoji + "</span>"; }).join("") + "</div></div>" +
-        (d === n ? '<span class="badge">⭐ Done</span>' : '<span class="badge" style="background:#ebe3f6;color:#5d4583">' + d + "/" + n + "</span>") + "</button>";
+        (d === n ? '<span class="badge">🐣 Hatch!</span>' : '<span class="badge" style="background:#ebe3f6;color:#5d4583">' + d + "/" + n + "</span>") + "</button>";
     }).join("");
   }
 
@@ -1116,11 +1185,20 @@
       ms.paper = true; ms.paperDate = today();
       S.prog.stars = (S.prog.stars || 0) + 3; save(true);
       var st = hwState(ctx.hw.id), d = hwDoneCount(ctx.hw, st), n = hwMissions(ctx.hw).length;
+      if (d === n) {
+        $app.innerHTML = topbar("Well done! ⭐", false) + '<div class="card center"><div class="celebrate">✏️</div><h2>Brilliant work!</h2><p><b>' + esc(m.title) + "</b> is finished. +3 stars ⭐</p>" +
+          '<p class="big2">That\'s all your homework! Your egg is ready to hatch! 🥚</p><button class="btn block sun" id="hub">Hatch my egg 🐣</button></div>';
+        speak("Brilliant work! Your egg is ready to hatch!", 0.95);
+        on("#hub", "click", function () { go("hatch", ctx.hw.id); });
+        return;
+      }
       $app.innerHTML = topbar("Well done! ⭐", false) + '<div class="card center"><div class="celebrate">✏️</div><h2>Brilliant work!</h2><p><b>' + esc(m.title) + "</b> is finished. +3 stars ⭐</p>" +
-        '<p class="big2">' + (d === n ? "That's all your homework! Your egg is ready to hatch! 🥚" : d + " of " + n + " jobs done. Your egg grew! 🥚") + "</p>" +
-        '<button class="btn block sun" id="hub">' + (d === n ? "Hatch my egg 🐣" : "Next job →") + "</button></div>";
-      speak("Brilliant work!", 0.95);
+        '<p class="big2">' + d + " of " + n + " jobs done. Your egg grew! 🥚</p>" +
+        '<h2 style="margin-top:6px">Do you want a break?</h2>' +
+        '<div class="row"><button class="btn sun lg" id="brk" style="flex:1">Yes, a break ☕</button><button class="btn lg" id="hub" style="flex:1">No, next job →</button></div></div>';
+      speak("Brilliant work! Do you want a break?", 0.95);
       on("#hub", "click", function () { go("hwHub", ctx.hw.id); });
+      on("#brk", "click", function () { go("hwBreak", ctx.hw.id); });
     });
     on("#unpaper", "click", function () { ms.paper = false; save(true); go("job", ctx); });
   };
@@ -2471,6 +2549,533 @@
     });
   };
 
+  // ================= Report targets (Autumn report, 25 Nov 2026) =================
+  function weekStart(d) { var p = (d || today()).split("-"), x = new Date(+p[0], +p[1] - 1, +p[2]); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return ymd(x); }
+  function weekDays() { var m = weekStart(); return [0, 1, 2, 3, 4, 5, 6].map(function (i) { return addDays(m, i); }); }
+  function countWeekDays(field) { return weekDays().filter(function (d) { var r = S.prog.days[d]; return r && r[field]; }).length; }
+  function dotsHtml(c, n) { var h = ""; for (var i = 0; i < n; i++) h += '<i class="' + (i < c ? "on" : "") + '"></i>'; return h; }
+
+  // ---------- weekly goals and the weekly egg ----------
+  var GOALS = [
+    { k: "tt", n: 3, label: "Times tables", emoji: "⚡", unit: "times" },
+    { k: "read", n: 5, label: "Reading", emoji: "📚", unit: "days" },
+    { k: "path", n: 2, label: "Maths Island", emoji: "🏝️", unit: "stops" }
+  ];
+  function goalCount(k) {
+    if (k === "tt" || k === "read") return countWeekDays(k);
+    var ws = weekStart();
+    return ((S.prog.path || {}).log || []).filter(function (e) { return e.date >= ws && e.pass; }).length;
+  }
+  // The daily egg hatches when today's spellings, times tables and reading are all done.
+  var DAILY = [
+    { k: "spell", label: "Spellings", emoji: "✏️" },
+    { k: "tt", label: "Times tables", emoji: "⚡" },
+    { k: "read", label: "Reading 20 min", emoji: "📚" }
+  ];
+  function dayEgg() { S.prog.dayEggs = S.prog.dayEggs || {}; return S.prog.dayEggs[today()] || {}; }
+  function dailyDone(k) { var d = S.prog.days[today()] || {}; return !!d[k]; }
+  function dayGoalsMet() { return DAILY.every(function (g) { return dailyDone(g.k); }); }
+  function weeklyEggHtml() {
+    var st = dayEgg(), pet = petFor("day-" + today());
+    if (st.hatched) return '<div class="card weekegg"><div class="weggimg">' + creatureSvg(petById(st.kind), 70) + '</div><div style="flex:1"><b>' + esc(st.name) + " hatched today! 🎉</b><div class=\"muted\">A new egg arrives tomorrow.</div></div></div>";
+    var got = DAILY.filter(function (g) { return dailyDone(g.k); }).length, ready = got === DAILY.length;
+    var rows = DAILY.map(function (g) { var ok = dailyDone(g.k); return '<div class="goalrow"><span>' + g.emoji + " " + g.label + '</span><span class="tickdot' + (ok ? " on" : "") + '">' + (ok ? "✓" : "") + "</span></div>"; }).join("");
+    return '<button class="card weekegg' + (ready ? " call ready" : "") + '" id="wegg"><div class="weggimg">' + eggSvg(pet, got, DAILY.length) + '</div><div style="flex:1;text-align:left"><b>' + (ready ? "Today's egg is ready! Tap to hatch 🐣" : "🥚 Today's egg") + "</b>" + rows + "</div></button>";
+  }
+  VIEWS.weekHatch = function () {
+    var day = today(), pet = petFor("day-" + day), taps = 0;
+    if (!dayGoalsMet() || dayEgg().hatched) return go("home", { weekly: true });
+    function egg() {
+      $app.innerHTML = topbar("Hatching! 🐣", true) + '<div class="card center"><p class="muted">You did your spellings, times tables and reading today! Tap the egg to help it hatch!</p><button class="eggtap ' + (taps ? "shake" : "") + '" id="egg">' + eggSvg(pet, 4 + taps, 4) + "</button>" +
+        '<div class="eggdots big">' + [0, 1, 2].map(function (i) { return '<span class="' + (i < taps ? "on" : "") + '"></span>'; }).join("") + "</div></div>";
+      wireBack(function () { go("home", { weekly: true }); });
+      on("#egg", "click", function () { taps++; if (taps < 3) return egg(); reveal(); });
+    }
+    function reveal() {
+      $app.innerHTML = topbar("Hatched! 🎉", false) + '<div class="card center"><div class="confetti">🎉 ✨ ⭐ ✨ 🎉</div><div class="petbox pop">' + creatureSvg(pet, 160) + "</div><h2>It's a " + pet.name + "!</h2><p>What will you call your new pet?</p>" +
+        '<input id="pname" maxlength="16" placeholder="Pet\'s name" style="text-align:center"><div style="height:12px"></div><button class="btn block sun" id="save">That\'s its name! ✓</button></div>';
+      speak("Hooray! It's a " + pet.name + "!", 0.95);
+      on("#save", "click", function () {
+        var nm = $("#pname").value.trim().slice(0, 16) || "Sparkle";
+        S.prog.dayEggs[day] = { kind: pet.id, name: nm, hatched: day };
+        S.prog.stars = (S.prog.stars || 0) + 10; save(true);
+        $app.innerHTML = topbar("In your album! 📒", false) + '<div class="card center"><div class="petbox">' + creatureSvg(pet, 120) + "</div><h2>" + esc(nm) + " is in your album!</h2><p>Brilliant practising today. +10 stars ⭐</p>" +
+          '<button class="btn block sun" id="alb">See my album 🐣</button><div style="height:10px"></div><button class="btn block ghost" id="hm">Home</button></div>';
+        on("#alb", "click", function () { go("album"); });
+        on("#hm", "click", function () { go("home"); });
+      });
+    }
+    egg();
+  };
+
+  // ---------- times tables (2, 4, 8 fast; 5 and 10 recall) ----------
+  var TT_LEVELS = [
+    { name: "2 times table", tables: [2], badge: "2" },
+    { name: "4 times table", tables: [4], badge: "4" },
+    { name: "8 times table", tables: [8], badge: "8" },
+    { name: "5 and 10 times tables", tables: [5, 10], badge: "5·10" },
+    { name: "Mix of 2, 4 and 8", tables: [2, 4, 8], badge: "2·4·8" },
+    { name: "Mix of them all", tables: [2, 4, 5, 8, 10], badge: "All" }
+  ];
+  var TT_GOLD = 2, TT_ROUND = 20, TT_GOLD_SECS = 100, BIG_N = 100, BIG_TARGET = 600;
+  function ttState() { var t = S.prog.tt; if (!t) t = S.prog.tt = {}; t.level = t.level || 0; t.facts = t.facts || {}; t.gold = t.gold || {}; t.big = t.big || []; return t; }
+  function ttFacts(lv) { var out = []; TT_LEVELS[lv].tables.forEach(function (t) { for (var n = 1; n <= 12; n++) out.push(t + "x" + n); }); return out; }
+  function ttQ(key) {
+    var p = key.split("x"), t = +p[0], n = +p[1], v = pick([0, 0, 1, 1, 2, 3]);
+    if (v === 0) return { key: key, q: n + " × " + t, a: t * n };
+    if (v === 1) return { key: key, q: t + " × " + n, a: t * n };
+    if (v === 2) return { key: key, q: t * n + " ÷ " + t, a: n };
+    return { key: key, q: t * n + " ÷ " + n, a: t };
+  }
+  function ttPick(lv, count) {
+    var tt = ttState(), facts = ttFacts(lv);
+    var weight = function (k) { var f = tt.facts[k] || {}; return (f.w || 0) * 2 - (f.r || 0) + Math.random() * 2; };
+    var pool = facts.slice().sort(function (a, b) { return weight(b) - weight(a); });
+    if (count === 1) return [ttQ(pool[0])];
+    var out = shuffle(pool);
+    while (out.length < count) out = out.concat(shuffle(pool.slice(0, Math.min(pool.length, count - out.length))));
+    return shuffle(out.slice(0, count)).map(ttQ);
+  }
+  VIEWS.tt = function () {
+    var tt = ttState(), lv = Math.min(tt.level, TT_LEVELS.length - 1), wk = goalCount("tt"), dt = S.prog.days[today()] || {};
+    var bigOpen = tt.level >= 4, bigBest = tt.big.length ? Math.min.apply(null, tt.big.filter(function (b) { return b.score >= 95; }).map(function (b) { return b.secs; }).concat([99999])) : 99999;
+    $app.innerHTML = topbar("⚡ Times tables", true) +
+      '<div class="card"><div class="ttpath">' + TT_LEVELS.map(function (L, i) {
+        var cls = i < tt.level ? "done" : i === lv ? "now" : "";
+        return '<div class="ttstep ' + cls + '"><span>' + (i < tt.level ? "🏆" : L.badge) + "</span></div>";
+      }).join('<div class="ttline"></div>') + "</div>" +
+      (tt.level >= TT_LEVELS.length ? "<h2 class=\"center\">You've mastered every table! 🏆</h2>" :
+        '<h2 class="center" style="margin:10px 0 4px">Now learning: ' + TT_LEVELS[lv].name + "</h2>" +
+        '<p class="center muted">Get <b>' + TT_GOLD + " gold rounds</b> (19+ right in under " + TT_GOLD_SECS + " seconds) to win the trophy. Gold rounds: <b>" + (tt.gold[lv] || 0) + " / " + TT_GOLD + "</b></p>") + "</div>" +
+      '<div class="card"><div class="goalrow"><span><b>This week</b> (3 times)</span><span class="gdots">' + dotsHtml(Math.min(wk, 3), 3) + "</span></div>" +
+      (dt.tt ? '<p class="muted" style="margin:6px 0 0">✓ Done today! You can practise again if you like.</p>' : "") + "</div>" +
+      '<button class="btn block sun lg" id="go">' + (dt.tt ? "Practise again ▶" : "Start today's training ▶") + '</button><p class="center muted" style="margin-top:6px">About 4 minutes: 1 number family, then a 20-question speed round.</p>' +
+      '<div class="card bigch' + (bigOpen ? "" : " locked") + '"><h3>🏁 Big Challenge: 100 in 10 minutes</h3><p class="muted" style="margin:0 0 8px">Your end of year goal: answer 100 times tables questions in less than 10 minutes.</p>' +
+      (bigOpen ? (bigBest < 99999 ? "<p>Best time: <b>" + fmtSecs(bigBest) + "</b>" + (bigBest < BIG_TARGET ? " 🏆 Goal reached!" : "") + "</p>" : "") + '<button class="btn block plum" id="big">Try the Big Challenge</button>' :
+        "<p>🔒 Unlocks when you win the 2, 4, 8 and 5·10 trophies.</p>") + "</div>";
+    wireBack(function () { go("home", { weekly: true }); });
+    on("#go", "click", function () { go("ttFamily"); });
+    on("#big", "click", function () { go("ttRun", { mode: "big", qs: ttPick(5, BIG_N) }); });
+  };
+  function ttLabel() { var t = ttState(); return t.level >= TT_LEVELS.length ? "All trophies won! 🏆" : "Learning the " + TT_LEVELS[t.level].name; }
+  function fmtSecs(s) { s = Math.round(s); return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); }
+  VIEWS.ttFamily = function () {
+    var tt = ttState(), lv = Math.min(tt.level, TT_LEVELS.length - 1), q = ttPick(lv, 1)[0], p = q.key.split("x"), t = +p[0], n = +p[1];
+    if (t === n) n = n === 12 ? 11 : n + 1;
+    var prod = t * n;
+    var lines = [[t + " × " + n + " = ", prod], [n + " × " + t + " = ", prod], [prod + " ÷ " + t + " = ", n], [prod + " ÷ " + n + " = ", t]];
+    $app.innerHTML = topbar("Number family 👨‍👩‍👧‍👦", true) +
+      '<div class="card center"><p>These 3 numbers are a <b>family</b>. They make 4 facts!</p>' +
+      '<div class="famtri"><div class="ft top">' + prod + '</div><div class="ft l">' + t + '</div><div class="ft r">' + n + "</div></div>" +
+      '<div class="famlines">' + lines.map(function (L, i) { return '<div class="famline"><span>' + L[0] + '</span><input class="faminp" data-i="' + i + '" inputmode="numeric" autocomplete="off"></div>'; }).join("") + "</div>" +
+      '<button class="btn block" id="chk">Check ✓</button><div id="fb"></div></div>';
+    wireBack(function () { go("tt"); });
+    focusSoon(".faminp");
+    on("#chk", "click", function () {
+      var ok = 0;
+      $$(".faminp").forEach(function (inp) { var i = +inp.getAttribute("data-i"), good = +inp.value === lines[i][1]; if (good) ok++; inp.classList.add(good ? "good" : "bad"); if (!good) inp.value = lines[i][1]; inp.disabled = true; });
+      $("#chk").remove();
+      $("#fb").innerHTML = '<div class="feedback ' + (ok === 4 ? "good" : "bad") + '">' + (ok === 4 ? "Perfect family! ⭐" : ok + " of 4. Look at the red ones. They use the same 3 numbers!") + "</div>" +
+        '<button class="btn block sun" id="speed">Speed round! ⚡</button>';
+      on("#speed", "click", function () { go("ttRun", { mode: "round", lv: lv, qs: ttPick(lv, TT_ROUND) }); });
+    });
+  };
+  VIEWS.ttRun = function (o) {
+    var i = 0, right = 0, typed = "", start = Date.now(), qStart = Date.now(), busy = false, wrong = [];
+    var total = o.qs.length, tt = ttState();
+    $app.innerHTML = topbar(o.mode === "big" ? "🏁 Big Challenge" : "⚡ Speed round", true) +
+      '<div class="ttbar"><span id="cnt">1 / ' + total + '</span><span id="clock">0:00</span></div><div class="progressbar"><div id="pb" style="width:0%"></div></div>' +
+      '<div class="card center ttcard" id="ttcard"><div class="ttq" id="ttq"></div><div class="ttans" id="ttans">?</div></div>' +
+      '<div class="keypad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, "⌫", 0, "✓"].map(function (k) { return '<button data-k="' + k + '">' + k + "</button>"; }).join("") + "</div>";
+    var clock = setInterval(function () { var c = $("#clock"); if (!c) return clearInterval(clock); c.textContent = fmtSecs((Date.now() - start) / 1000); }, 500);
+    wireBack(function () { clearInterval(clock); go("tt"); });
+    function show() {
+      var q = o.qs[i]; typed = ""; qStart = Date.now();
+      $("#ttq").textContent = q.q + " ="; $("#ttans").textContent = "?"; $("#ttcard").className = "card center ttcard";
+      $("#cnt").textContent = (i + 1) + " / " + total; $("#pb").style.width = (i / total * 100) + "%";
+    }
+    function answer() {
+      if (busy || !typed) return;
+      var q = o.qs[i], ok = +typed === q.a, secs = (Date.now() - qStart) / 1000, f = tt.facts[q.key] || (tt.facts[q.key] = {});
+      if (ok) { right++; if (secs < 5) f.r = (f.r || 0) + 1; } else { f.w = (f.w || 0) + 1; f.r = 0; wrong.push(q.q + " = " + q.a); }
+      busy = true;
+      $("#ttcard").className = "card center ttcard " + (ok ? "good" : "bad");
+      if (!ok) $("#ttans").innerHTML = '<s>' + esc(typed) + "</s> " + q.a;
+      setTimeout(function () { busy = false; i++; if (i < total) show(); else finish(); }, ok ? 350 : 1400);
+    }
+    function key(k) {
+      if (busy) return;
+      if (k === "⌫") typed = typed.slice(0, -1);
+      else if (k === "✓") return answer();
+      else if (typed.length < 3) typed += k;
+      $("#ttans").textContent = typed || "?";
+      if (typed.length >= String(o.qs[i].a).length) answer();
+    }
+    $$(".keypad button").forEach(function (b) { b.addEventListener("click", function () { key(b.getAttribute("data-k")); }); });
+    S.ttKey = function (e) { if (/^[0-9]$/.test(e.key)) key(e.key); else if (e.key === "Backspace") key("⌫"); else if (e.key === "Enter") key("✓"); };
+    document.addEventListener("keydown", S.ttKey);
+    function finish() {
+      clearInterval(clock);
+      var secs = Math.round((Date.now() - start) / 1000), d = dayRec(), msg = "", lvUp = false;
+      if (o.mode === "big") {
+        tt.big.push({ date: today(), score: right, secs: secs });
+        msg = right >= 95 && secs < BIG_TARGET ? "🏆 You beat the end of year goal!" : right >= 95 ? "Great accuracy! Keep going to get under 10:00." : "Great effort! Keep practising your tables.";
+      } else {
+        var gold = right >= TT_ROUND - 1 && secs <= TT_GOLD_SECS;
+        if (gold) { tt.gold[o.lv] = (tt.gold[o.lv] || 0) + 1; if (tt.gold[o.lv] >= TT_GOLD && tt.level === o.lv) { tt.level++; lvUp = true; } }
+        msg = lvUp ? "🏆 TROPHY! You've mastered the " + TT_LEVELS[o.lv].name + "!" : gold ? "🥇 Gold round! " + (tt.gold[o.lv] || 0) + " of " + TT_GOLD : right >= 15 ? "Great work! Get 19+ in under " + TT_GOLD_SECS + "s for gold." : "Good try! Practice makes you faster.";
+      }
+      d.tt = { score: right, total: total, secs: secs, level: o.lv };
+      S.prog.stars = (S.prog.stars || 0) + (lvUp ? 10 : Math.ceil(right / (o.mode === "big" ? 10 : 5)));
+      save(true);
+      var wk = goalCount("tt");
+      $app.innerHTML = topbar("Results ⚡", false) + '<div class="card center">' + (lvUp ? '<div class="celebrate">🏆</div>' : '<div class="celebrate">⚡</div>') +
+        '<div class="score">' + right + " / " + total + "</div><p>Time: <b>" + fmtSecs(secs) + "</b></p><p class=\"big2\">" + msg + "</p>" +
+        (wrong.length ? '<p class="muted">Practise these: ' + wrong.slice(0, 6).map(esc).join(", ") + "</p>" : "") + "</div>" +
+        '<div class="card"><div class="goalrow"><span>⚡ This week</span><span class="gdots">' + dotsHtml(Math.min(wk, 3), 3) + "</span></div>" + (dayGoalsMet() ? '<p class="muted" style="margin:6px 0 0">Today\'s egg is ready to hatch! 🥚</p>' : "") + "</div>" +
+        '<button class="btn block sun" id="again">Back to times tables</button><div style="height:10px"></div><button class="btn block ghost" id="hm">Home</button>';
+      speak(lvUp ? "Trophy! Amazing!" : right + " out of " + total + "!", 0.95);
+      on("#again", "click", function () { go("tt"); });
+      on("#hm", "click", function () { go("home", { weekly: true }); });
+    }
+    show();
+  };
+
+  // ---------- Maths Island: the other maths targets ----------
+  function jumpsSvg(start, jumps) {
+    var pts = [start], v = start; jumps.forEach(function (j) { v += j; pts.push(v); });
+    var W = 320, x0 = 24, x1 = 296, lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), sc = function (n) { return x0 + (n - lo) / Math.max(1, hi - lo) * (x1 - x0); };
+    var cols = ["#4ea8de", "#ff7a59", "#7b5ea7"], h = "";
+    jumps.forEach(function (j, k) {
+      var a = sc(pts[k]), b = sc(pts[k + 1]), mid = (a + b) / 2, ht = 28 + Math.min(40, Math.abs(b - a) / 3);
+      h += '<path d="M' + a + " 70 Q" + mid + " " + (70 - ht * 1.6) + " " + b + ' 70" fill="none" stroke="' + cols[k % 3] + '" stroke-width="3"/><text x="' + mid + '" y="' + (70 - ht * 0.8 - 6) + '" text-anchor="middle" font-size="15" font-weight="800" fill="' + cols[k % 3] + '">' + (j > 0 ? "+" : "−") + Math.abs(j) + "</text>";
+    });
+    pts.forEach(function (p) { var x = sc(p); h += '<line x1="' + x + '" y1="64" x2="' + x + '" y2="76" stroke="#23303b" stroke-width="2"/><text x="' + x + '" y="94" text-anchor="middle" font-size="14" font-weight="800" fill="#23303b">' + p + "</text>"; });
+    return '<svg viewBox="0 0 ' + W + ' 100" class="numline"><line x1="10" y1="70" x2="310" y2="70" stroke="#23303b" stroke-width="2"/>' + h + "</svg>";
+  }
+  function digits3(n) { return [n % 10, Math.floor(n / 10) % 10, Math.floor(n / 100) % 10]; }
+  function colAddGrid(a, b, showAns) {
+    var A = digits3(a), B = digits3(b), R = digits3(a + b), carry = [0, 0, 0];
+    for (var p = 0; p < 2; p++) { var s = A[p] + B[p] + carry[p]; if (s >= 10) carry[p + 1] = 1; }
+    var cols = [2, 1, 0];
+    return '<div class="colgrid small">' + cols.map(function (c) { return '<div class="ch c' + c + '">' + "OTH"[c] + "</div>"; }).join("") +
+      cols.map(function (c) { return '<div class="cex">' + (showAns && carry[c] ? "¹" : "") + "</div>"; }).join("") +
+      cols.map(function (c) { return '<div class="ctop">' + A[c] + "</div>"; }).join("") +
+      cols.map(function (c, j) { return '<div class="cbot">' + (j === 0 ? '<span class="minus">+</span>' : "") + B[c] + "</div>"; }).join("") +
+      '<div class="cline"></div>' + cols.map(function (c) { return '<div class="cans filled">' + (showAns ? R[c] : "?") + "</div>"; }).join("") + "</div>";
+  }
+  function colSubGrid(a, b) {
+    var A = digits3(a), B = digits3(b), cols = [2, 1, 0];
+    return '<div class="colgrid small">' + cols.map(function (c) { return '<div class="ch c' + c + '">' + "OTH"[c] + "</div>"; }).join("") +
+      cols.map(function () { return '<div class="cex"></div>'; }).join("") +
+      cols.map(function (c) { return '<div class="ctop">' + A[c] + "</div>"; }).join("") +
+      cols.map(function (c, j) { return '<div class="cbot">' + (j === 0 ? '<span class="minus">−</span>' : "") + B[c] + "</div>"; }).join("") +
+      '<div class="cline"></div>' + cols.map(function () { return '<div class="cans filled">?</div>'; }).join("") + "</div>";
+  }
+  function colAddWhy(a, b) {
+    var A = digits3(a), B = digits3(b), c = 0, out = [], names = ["Ones", "Tens", "Hundreds"];
+    for (var p = 0; p < 3; p++) { var s = A[p] + B[p] + c; out.push(names[p] + ": " + A[p] + " + " + B[p] + (c ? " + 1" : "") + " = " + s + (s >= 10 && p < 2 ? " → write " + (s % 10) + ", carry 1" : "")); c = s >= 10 ? 1 : 0; }
+    return "<p>" + out.join("<br>") + "</p>";
+  }
+  function jugSvg(ml, max) {
+    var top = 20, bot = 180, y = function (v) { return bot - (bot - top) * v / max; }, step = max / 10, h = "";
+    for (var v = 0; v <= max; v += step) { var big = v % (max / 5) === 0; h += '<line x1="150" y1="' + y(v) + '" x2="' + (big ? 176 : 166) + '" y2="' + y(v) + '" stroke="#23303b" stroke-width="2"/>' + (big ? '<text x="182" y="' + (y(v) + 5) + '" font-size="13" font-weight="700" fill="#23303b">' + v + "</text>" : ""); }
+    return '<svg viewBox="0 0 240 200" class="jug"><rect x="60" y="' + y(ml) + '" width="116" height="' + (bot - y(ml)) + '" fill="#d5ecfa"/><path d="M60 14 L60 180 Q60 190 70 190 L166 190 Q176 190 176 180 L176 14" fill="none" stroke="#4ea8de" stroke-width="4"/><path d="M176 50 Q214 60 210 110 Q206 150 176 150" fill="none" stroke="#4ea8de" stroke-width="4"/>' + h + '<text x="14" y="104" font-size="13" fill="#5b6770">ml</text></svg>';
+  }
+  var RECIPES = [
+    { name: "Pancakes 🥞", serves: 4, items: [["plain flour", 100, "g"], ["milk", 300, "ml"], ["eggs", 2, ""], ["sugar", 20, "g"]] },
+    { name: "Fruity flapjacks 🍯", serves: 8, items: [["oats", 200, "g"], ["butter", 120, "g"], ["honey", 60, "g"], ["raisins", 40, "g"]] },
+    { name: "Banana muffins 🧁", serves: 6, items: [["self-raising flour", 240, "g"], ["bananas", 2, ""], ["milk", 100, "ml"], ["sugar", 80, "g"]] }
+  ];
+  function recipeCard(r, mult) {
+    return '<div class="recipe"><b>' + r.name + "</b> <small class=\"muted\">serves " + r.serves + "</small>" + r.items.map(function (it) { return "<div>" + it[1] + (it[2] ? " " + it[2] : "") + " " + it[0] + "</div>"; }).join("") + "</div>";
+  }
+  var ISLAND = [
+    { zone: "🏖️ Bond Beach", id: "b1", emoji: "🐚", title: "Tens to 100",
+      lesson: "<p>If you know <b>8 + 2 = 10</b>, then you know <b>80 + 20 = 100</b>! Just add a zero.</p>",
+      gen: function () { var a = rand(1, 9) * 10; return { q: "<b>" + a + " + ? = 100</b>", a: 100 - a, why: "<p>" + a / 10 + " + " + (10 - a / 10) + " = 10, so " + a + " + " + (100 - a) + " = 100.</p>" }; } },
+    { zone: "🏖️ Bond Beach", id: "b2", emoji: "🦀", title: "Any number to 100",
+      lesson: "<p>Jump to the next ten, then jump to 100:</p>" + "LINE28" + "<p><b>28 + 72 = 100</b>. Check: the ones make 10 (8 + 2) and the tens make 90 (20 + 70).</p>",
+      gen: function () { var n; do { n = rand(11, 89); } while (!(n % 10)); return { q: "<b>" + n + " + ? = 100</b>", a: 100 - n, why: to100Explain(n) }; } },
+    { zone: "🌳 Number Line Forest", id: "l1", emoji: "🐿️", title: "Add on a number line",
+      lesson: "<p>To add <b>46 + 27</b>: jump the tens first, then the ones.</p>" + "J46_20_7" + "<p>46 + 20 = 66, then 66 + 7 = <b>73</b></p>",
+      gen: function () { var a = rand(14, 59), b; do { b = rand(12, 38); } while (!(b % 10) || a + b > 99); var t = b - b % 10; return { q: "<b>" + a + " + " + b + " = ?</b>", a: a + b, why: jumpsSvg(a, [t, b % 10]) + "<p>" + a + " + " + t + " = " + (a + t) + ", then + " + b % 10 + " = <b>" + (a + b) + "</b></p>" }; } },
+    { zone: "🌳 Number Line Forest", id: "l2", emoji: "🦉", title: "Take away on a number line",
+      lesson: "<p>To work out <b>83 − 25</b>: jump back the tens, then the ones.</p>" + "J83_-20_-5" + "<p>83 − 20 = 63, then 63 − 5 = <b>58</b></p>",
+      gen: function () { var a = rand(45, 99), b; do { b = rand(12, a - 12); } while (!(b % 10) || b > 49); var t = b - b % 10; return { q: "<b>" + a + " − " + b + " = ?</b>", a: a - b, why: jumpsSvg(a, [-t, -(b % 10)]) + "<p>" + a + " − " + t + " = " + (a - t) + ", then − " + b % 10 + " = <b>" + (a - b) + "</b></p>" }; } },
+    { zone: "🏰 Column Castle", id: "c1", emoji: "🛡️", title: "Column adding",
+      lesson: "<p>Line up the <b>H</b>undreds, <b>T</b>ens and <b>O</b>nes. Always start with the <b>ones</b>!</p>" + "CA243_125",
+      gen: function () { var a, b; do { a = rand(111, 666); b = rand(111, 333); } while (a % 10 + b % 10 > 9 || Math.floor(a / 10) % 10 + Math.floor(b / 10) % 10 > 9 || a + b > 999); return { q: colAddGrid(a, b, false), a: a + b, why: colAddGrid(a, b, true) + colAddWhy(a, b) }; } },
+    { zone: "🏰 Column Castle", id: "c2", emoji: "⚔️", title: "Adding with exchange",
+      lesson: "<p>If a column makes <b>10 or more</b>, write the ones and <b>carry 1</b> to the next column.</p>" + "CA258_137",
+      gen: function () { var a, b; do { a = rand(115, 589); b = rand(108, 389); } while (a % 10 + b % 10 < 10 || a + b > 999); return { q: colAddGrid(a, b, false), a: a + b, why: colAddGrid(a, b, true) + colAddWhy(a, b) }; } },
+    { zone: "🏰 Column Castle", id: "c3", emoji: "👑", title: "Column take away",
+      lesson: "<p>Line up the columns. Start with the <b>ones</b>: top number take away bottom number.</p>",
+      gen: function () { var a, b; do { a = rand(345, 999); b = rand(111, a - 100); } while (a % 10 < b % 10 || Math.floor(a / 10) % 10 < Math.floor(b / 10) % 10); return { q: colSubGrid(a, b), a: a - b, why: colWorked(a, b) }; } },
+    { zone: "🏰 Column Castle", id: "c4", emoji: "🐉", title: "Take away with exchange",
+      lesson: "<p>If the top number is <b>smaller</b>, exchange: take 1 ten from the next column and make it 10 more ones.</p>",
+      gen: function () { var g = SKILLS.colsub.gen(); var m = /(\d+) − (\d+)/.exec(g.q); return { q: colSubGrid(+m[1], +m[2]), a: g.answer, why: g.worked }; } },
+    { zone: "🍰 Kitchen Cove", id: "k1", emoji: "🥛", title: "Read the jug",
+      lesson: "<p>Look at where the milk comes up to. Count the marks between the numbers!</p>",
+      gen: function () { var max = pick([500, 1000]), ml = rand(1, 19) * (max / 20); return { q: jugSvg(ml, max) + "<b>How many ml of milk?</b>", a: ml, why: "<p>Each small mark is " + max / 10 + " ml. The milk is at <b>" + ml + " ml</b>.</p>" }; } },
+    { zone: "🍰 Kitchen Cove", id: "k2", emoji: "🥞", title: "Double the recipe",
+      lesson: "<p><b>Double</b> means 2 times as much: twice the people, twice the food!</p>",
+      gen: function () { var r = pick(RECIPES), it = pick(r.items); return { q: recipeCard(r) + "<b>Double it! How much " + it[0] + "?</b>", a: it[1] * 2, unit: it[2], why: "<p>" + it[1] + " + " + it[1] + " = <b>" + it[1] * 2 + (it[2] ? " " + it[2] : "") + "</b></p>" }; } },
+    { zone: "🍰 Kitchen Cove", id: "k3", emoji: "🧁", title: "Half the recipe",
+      lesson: "<p><b>Half</b> means split into 2 equal parts. Half of 100 is 50.</p>",
+      gen: function () { var r = pick(RECIPES), it = pick(r.items); return { q: recipeCard(r) + "<b>Make half! How much " + it[0] + "?</b>", a: it[1] / 2, unit: it[2], why: "<p>" + it[1] / 2 + " + " + it[1] / 2 + " = " + it[1] + ", so half is <b>" + it[1] / 2 + (it[2] ? " " + it[2] : "") + "</b></p>" }; } },
+    { zone: "🍰 Kitchen Cove", id: "k4", emoji: "👩‍🍳", title: "Cook with a grown-up", offscreen: true }
+  ];
+  function islandFill(html) {
+    return html.replace("LINE28", to100Line(28)).replace("J46_20_7", jumpsSvg(46, [20, 7])).replace("J83_-20_-5", jumpsSvg(83, [-20, -5]))
+      .replace("CA243_125", colAddGrid(243, 125, true)).replace("CA258_137", colAddGrid(258, 137, true) + colAddWhy(258, 137));
+  }
+  function pathState() { var p = S.prog.path || (S.prog.path = {}); p.best = p.best || {}; p.log = p.log || []; return p; }
+  function islandNext() { var p = pathState(); for (var i = 0; i < ISLAND.length; i++) if (!p.best[ISLAND[i].id]) return i; return -1; }
+  VIEWS.island = function () {
+    var p = pathState(), nx = islandNext(), wk = goalCount("path"), zone = "";
+    var h = topbar("🏝️ Maths Island", true) +
+      '<div class="card"><div class="goalrow"><span><b>This week</b>: 2 stops</span><span class="gdots">' + dotsHtml(Math.min(wk, 2), 2) + "</span></div>" +
+      (nx < 0 ? '<p style="margin:6px 0 0">🏆 You finished the whole island! Replay any stop to keep sharp.</p>' : "") + "</div><div class=\"island\">";
+    ISLAND.forEach(function (st, i) {
+      if (st.zone !== zone) { zone = st.zone; h += '<div class="zone">' + zone + "</div>"; }
+      var b = p.best[st.id], locked = nx >= 0 && i > nx, now = i === nx;
+      h += '<button class="stop ' + (b ? "done" : "") + (now ? " now call" : "") + (locked ? " locked" : "") + '" data-i="' + i + '"' + (locked ? " disabled" : "") + ' style="margin-left:' + [8, 30, 52, 30][i % 4] + '%">' +
+        '<span class="se">' + (locked ? "🔒" : st.emoji) + '</span><span class="st"><b>' + st.title + "</b>" + (b ? "<small>" + "⭐⭐⭐".slice(0, b.stars) + "</small>" : now ? "<small>Next stop! 👉</small>" : "") + "</span></button>";
+    });
+    $app.innerHTML = h + "</div>";
+    wireBack(function () { go("home", { weekly: true }); });
+    $$(".stop[data-i]").forEach(function (b) { b.addEventListener("click", function () { go("stop", +b.getAttribute("data-i")); }); });
+  };
+  VIEWS.stop = function (i) {
+    var st = ISLAND[i];
+    if (st.offscreen) {
+      var r = pick(RECIPES);
+      $app.innerHTML = topbar(st.emoji + " " + st.title, true) + '<div class="card"><p>This stop happens in the <b>kitchen</b>, not on the screen! 🍳</p>' + recipeCard(r) +
+        '<div class="steps" style="text-align:left"><div>⚖️ Weigh or measure each ingredient yourself.</div><div>🧮 Work out how much you need to <b>double</b> it, then to <b>half</b> it.</div><div>👩‍🍳 Cook it together (a grown-up does the hot bits!).</div></div></div>' +
+        '<button class="btn block sun" id="did">We cooked together! ✓</button>';
+      wireBack(function () { go("island"); });
+      on("#did", "click", function () { stopDone(i, 3, 3); });
+      return;
+    }
+    $app.innerHTML = topbar(st.emoji + " " + st.title, true) + '<div class="card"><h3>💡 How it works</h3>' + islandFill(st.lesson) + "</div>" +
+      '<button class="btn block sun" id="go">Try 8 questions ▶</button>';
+    wireBack(function () { go("island"); });
+    on("#go", "click", function () { var qs = []; for (var k = 0; k < 8; k++) qs.push(st.gen()); go("stopQ", { i: i, qs: qs, n: 0, score: 0 }); });
+  };
+  VIEWS.stopQ = function (o) {
+    var st = ISLAND[o.i], q = o.qs[o.n];
+    $app.innerHTML = topbar(st.emoji + " " + st.title + " · " + (o.n + 1) + "/8", true) + '<div class="progressbar"><div style="width:' + o.n / 8 * 100 + '%"></div></div>' +
+      '<div class="card center"><div class="stopq">' + q.q + "</div>" +
+      '<div class="row" style="justify-content:center;align-items:center"><input id="ans" class="spellinput" style="max-width:180px" inputmode="numeric" autocomplete="off" placeholder="?">' + (q.unit ? '<b style="font-size:22px">' + q.unit + "</b>" : "") + "</div>" +
+      '<div style="height:12px"></div><button class="btn block" id="ok">Check ✓</button><div id="fb"></div></div>';
+    wireBack(function () { go("island"); });
+    focusSoon("#ans");
+    var check = function () {
+      var v = $("#ans").value.trim(); if (!v) return;
+      var ok = +v === q.a; if (ok) o.score++;
+      $("#ans").disabled = true; $("#ok").remove();
+      $("#fb").innerHTML = '<div class="feedback ' + (ok ? "good" : "bad") + '" style="text-align:left">' + (ok ? "Yes! ⭐ " : "Not quite. The answer is <b>" + q.a + (q.unit ? " " + q.unit : "") + "</b>.") + (ok ? "" : q.why) + "</div>" +
+        '<button class="btn block" id="next">' + (o.n < 7 ? "Next →" : "See my score") + "</button>";
+      on("#next", "click", function () { if (o.n < 7) { o.n++; return go("stopQ", o); } stopDone(o.i, o.score, 8); });
+    };
+    on("#ok", "click", check);
+    on("#ans", "keydown", function (e) { if (e.key === "Enter") check(); });
+  };
+  function stopDone(i, score, total) {
+    var st = ISLAND[i], p = pathState(), pass = score >= Math.ceil(total * 0.75), stars = total === 3 ? 3 : score >= 8 ? 3 : score >= 7 ? 2 : pass ? 1 : 0;
+    p.log.push({ id: st.id, date: today(), score: score, total: total, pass: pass });
+    if (pass && (!p.best[st.id] || p.best[st.id].stars < stars)) p.best[st.id] = { stars: stars, date: today() };
+    if (pass) S.prog.stars = (S.prog.stars || 0) + 3;
+    save(true);
+    var wk = goalCount("path"), nx = islandNext();
+    $app.innerHTML = topbar(pass ? "Stop complete! 🏝️" : "Nearly!", false) + '<div class="card center"><div class="celebrate">' + (pass ? st.emoji : "💪") + "</div>" +
+      (total === 3 ? "<h2>Yum! Well done, chef! 👩‍🍳</h2>" : '<div class="score">' + score + " / " + total + "</div>") +
+      (pass ? '<p class="big2">' + "⭐⭐⭐".slice(0, stars) + "</p><p>" + (nx >= 0 && nx > i ? "Next stop unlocked: <b>" + ISLAND[nx].title + "</b> " + ISLAND[nx].emoji : "") + "</p>" : "<p>Get 6 or more to pass. Have another go!</p>") + "</div>" +
+      '<div class="card"><div class="goalrow"><span>🏝️ This week</span><span class="gdots">' + dotsHtml(Math.min(wk, 2), 2) + "</span></div></div>" +
+      '<button class="btn block sun" id="map">Back to the map 🗺️</button><div style="height:10px"></div><button class="btn block ghost" id="hm">Home</button>';
+    on("#map", "click", function () { go("island"); });
+    on("#hm", "click", function () { go("home", { weekly: true }); });
+  }
+
+  // ---------- reading: 20 minutes a day ----------
+  var GENRES = [
+    { id: "story", e: "🧚", name: "Story", info: "Fiction: a made-up story." },
+    { id: "fact", e: "🔬", name: "Fact book", info: "Non-fiction: true facts about real things." },
+    { id: "poem", e: "🎵", name: "Poems", info: "Poems play with rhythm, rhyme and beautiful words." },
+    { id: "news", e: "📰", name: "News or magazine", info: "Articles tell you true things happening in the world." },
+    { id: "mystery", e: "🔍", name: "Mystery", info: "A made-up story with a puzzle or secret to solve." },
+    { id: "history", e: "🏰", name: "Historical story", info: "A made-up story set in the real past." }
+  ];
+  var FICTION_Q = ["What do you think will happen next?", "How do you think the main character is feeling? Why?", "Which character do you like best, and why?", "What was the most exciting part today, and why?"];
+  var FACT_Q = ["What is one fact you learned today?", "What was the most surprising thing you read?", "What would you like to find out more about, and why?"];
+  var POEM_Q = ["What picture did the poem make in your head?", "Which words in the poem did you like best, and why?"];
+  function readState() { var r = S.prog.reading || (S.prog.reading = {}); r.log = r.log || []; return r; }
+  function genre(id) { return GENRES.find(function (g) { return g.id === id; }) || GENRES[0]; }
+  VIEWS.reading = function () {
+    var r = readState(), dt = S.prog.days[today()] || {}, wk = goalCount("read"), seen = {};
+    r.log.forEach(function (e) { seen[e.genre] = 1; });
+    $app.innerHTML = topbar("📚 Reading time", true) +
+      '<div class="card center"><div style="font-size:46px">📖</div><h2 style="margin:4px 0">Read for 20 minutes every day</h2>' +
+      (dt.read ? '<p class="big2">✓ You read today! Well done!</p>' : '<p class="muted">' + (dt.readMins ? dt.readMins + " minutes so far today. " : "") + "Read a real book. The app is just your timer!</p>") +
+      '<button class="btn block sun lg" id="go">' + (dt.read ? "Read some more ▶" : "Start reading ▶") + "</button></div>" +
+      '<div class="card"><div class="goalrow"><span><b>This week</b>: 5 days</span><span class="gdots">' + dotsHtml(Math.min(wk, 5), 5) + "</span></div></div>" +
+      '<div class="card"><h3>🛂 Reading passport</h3><p class="muted" style="margin-top:0">Collect a stamp for each kind of reading!</p><div class="passport">' +
+      GENRES.map(function (g) { return '<div class="stamp ' + (seen[g.id] ? "on" : "") + '"><span>' + g.e + "</span><b>" + g.name + "</b><small>" + g.info + "</small></div>"; }).join("") + "</div></div>" +
+      '<button class="tile" id="quiz"><div class="emoji bg-sun">📸</div><div><div class="t">Finished a book?</div><div class="s">Take a photo and answer 10 questions</div></div></button>' +
+      (r.log.length ? '<div class="card"><h3>📝 My reading log</h3>' + r.log.slice(-5).reverse().map(function (e) { return '<div class="logrow">' + genre(e.genre).e + " <b>" + esc(e.title || "My book") + '</b> <small class="muted">' + niceDate(e.date) + " · " + e.mins + " min</small></div>"; }).join("") + "</div>" : "");
+    wireBack(function () { go("home", { weekly: true }); });
+    on("#go", "click", function () { go("readSetup"); });
+    on("#quiz", "click", function () { go("book"); });
+  };
+  VIEWS.readSetup = function () {
+    var r = readState(), last = r.log[r.log.length - 1] || {}, sel = last.genre || "";
+    $app.innerHTML = topbar("📚 What are you reading?", true) +
+      '<div class="card"><label>Book title</label><input id="title" maxlength="60" value="' + esc(last.title || "") + '" placeholder="e.g. The Iron Man">' +
+      '<label style="margin-top:12px">What kind of book is it?</label><div class="genres">' +
+      GENRES.map(function (g) { return '<button class="genre' + (g.id === sel ? " on" : "") + '" data-g="' + g.id + '"><span>' + g.e + "</span>" + g.name + "</button>"; }).join("") + '</div><p class="muted" id="ginfo" style="min-height:22px">' + (sel ? genre(sel).info : "") + "</p></div>" +
+      '<button class="btn block sun lg" id="go">Start my 20 minute timer ⏱️</button><div style="height:10px"></div><button class="btn block ghost" id="already">I already read for 20 minutes today</button>';
+    wireBack(function () { go("reading"); });
+    $$(".genre").forEach(function (b) { b.addEventListener("click", function () { sel = b.getAttribute("data-g"); $$(".genre").forEach(function (x) { x.classList.toggle("on", x === b); }); $("#ginfo").textContent = genre(sel).info; }); });
+    var start = function (mins) {
+      if (!sel) { toast("Pick what kind of book it is"); return; }
+      var o = { title: $("#title").value.trim().slice(0, 60), genre: sel };
+      if (mins) { o.mins = mins; return go("readThink", o); }
+      go("readTimer", o);
+    };
+    on("#go", "click", function () { start(0); });
+    on("#already", "click", function () { start(20); });
+  };
+  VIEWS.readTimer = function (o) {
+    var total = 20 * 60, used = 0, runStart = Date.now(), paused = false, timer = null;
+    $app.innerHTML = '<div class="readtimer"><div class="bookanim">📖</div><h2>Read your book!</h2><p class="muted">Put the screen down. I\'ll say when 20 minutes are up.</p>' +
+      '<div class="bigtimer" id="tm">20:00</div><div class="row"><button class="btn ghost lg" id="pause" style="flex:1">Pause ⏸️</button><button class="btn ghost lg" id="stop" style="flex:1">Finish ✓</button></div></div>';
+    function elapsed() { return used + (paused ? 0 : (Date.now() - runStart) / 1000); }
+    function tick() {
+      var el = $("#tm"); if (!el) return clearInterval(timer);
+      var left = Math.max(0, total - elapsed());
+      el.textContent = fmtSecs(left);
+      if (left <= 0) { clearInterval(timer); speak("Time's up! Brilliant reading!", 0.95); done(20); }
+    }
+    function done(mins) { clearInterval(timer); o.mins = mins; go("readThink", o); }
+    timer = setInterval(tick, 500);
+    on("#pause", "click", function () {
+      if (paused) { paused = false; runStart = Date.now(); $("#pause").textContent = "Pause ⏸️"; }
+      else { used = elapsed(); paused = true; $("#pause").textContent = "Keep reading ▶"; }
+    });
+    on("#stop", "click", function () {
+      var m = Math.floor(elapsed() / 60);
+      if (m < 20 && !confirm("You've read for " + m + " minutes. Finish now?")) return;
+      done(m);
+    });
+  };
+  function sentenceChecks(t) {
+    t = t.trim();
+    return { cap: /^[A-Z]/.test(t), stop: /[.!?]$/.test(t), join: /\b(because|so|and|but)\b/i.test(t) };
+  }
+  VIEWS.readThink = function (o) {
+    var r = readState(), g = o.genre, word = r.log.length % 2 === 1;
+    var qs = g === "fact" || g === "news" ? FACT_Q : g === "poem" ? POEM_Q : FICTION_Q, q = qs[r.log.length % qs.length];
+    var h = topbar("🤔 Thinking time", false) + '<div class="card center"><p class="big2">⏱️ ' + o.mins + " minutes of reading! ⭐</p></div>";
+    if (word) {
+      h += '<div class="card"><h3>🕵️ Word detective</h3><p>Find a word in your book you didn\'t know. Look it up in a <b>dictionary</b> (or ask a grown-up).</p>' +
+        '<label>My new word</label><input id="w1" maxlength="30"><label style="margin-top:10px">What it means</label><input id="w2" maxlength="120"></div>';
+    } else {
+      h += '<div class="card"><h3>💭 ' + esc(q) + "</h3><p class=\"muted\">Write a sentence. Try to use <b>because</b>, <b>so</b> or <b>and</b>.</p>" +
+        '<textarea id="ans" rows="3" placeholder="I think … because …"></textarea><div class="checks" id="checks"></div></div>';
+    }
+    h += '<button class="btn block sun" id="save">Save ✓</button><div style="height:10px"></div><button class="btn block ghost" id="told">I told a grown-up instead 🗣️</button>';
+    $app.innerHTML = h;
+    var paint = function () {
+      var c = sentenceChecks($("#ans").value);
+      $("#checks").innerHTML = [[c.cap, "Capital letter"], [c.stop, "Full stop"], [c.join, "because / so / and"]].map(function (x) { return '<span class="ck ' + (x[0] ? "on" : "") + '">' + (x[0] ? "✓ " : "○ ") + x[1] + "</span>"; }).join("");
+    };
+    if (!word) { on("#ans", "input", paint); paint(); }
+    function finish(entry) {
+      entry.date = today(); entry.title = o.title; entry.genre = g; entry.mins = o.mins;
+      r.log.push(entry); if (r.log.length > 120) r.log.shift();
+      var d = dayRec(); d.readMins = (d.readMins || 0) + o.mins; if (d.readMins >= 20) d.read = true;
+      S.prog.stars = (S.prog.stars || 0) + 3 + (entry.badges || 0);
+      save(true);
+      var wk = goalCount("read");
+      $app.innerHTML = topbar("Reading done! 📚", false) + '<div class="card center"><div class="celebrate">📚</div><h2>Super reader!</h2><p>' + genre(g).e + " " + genre(g).name + " stamp in your passport! 🛂</p>" + (dayGoalsMet() && !dayEgg().hatched ? '<p class="big2">🥚 Today\'s egg is ready to hatch!</p>' : "") + "</div>" +
+        '<div class="card"><div class="goalrow"><span>📚 This week</span><span class="gdots">' + dotsHtml(Math.min(wk, 5), 5) + "</span></div></div>" +
+        '<button class="btn block sun" id="hm">Home</button>';
+      on("#hm", "click", function () { go("home", { weekly: true }); });
+    }
+    on("#told", "click", function () { finish({ q: word ? "Word detective" : q, a: "(told a grown-up)" }); });
+    on("#save", "click", function () {
+      if (word) {
+        var w1 = $("#w1").value.trim(), w2 = $("#w2").value.trim();
+        if (!w1) return toast("Write your new word, or tap 'I told a grown-up'");
+        return finish({ q: "Word detective", a: w1 + (w2 ? ": " + w2 : "") });
+      }
+      var t = $("#ans").value.trim(); if (!t) return toast("Write a sentence, or tap 'I told a grown-up'");
+      var c = sentenceChecks(t);
+      if ((!c.cap || !c.stop) && !o.nudged) { o.nudged = true; return toast("Check: capital letter at the start and full stop at the end! Then tap Save."); }
+      finish({ q: q, a: t, badges: (c.cap ? 1 : 0) + (c.stop ? 1 : 0) + (c.join ? 1 : 0) });
+    });
+  };
+
+  // ---------- screen time: 45 minutes a day with regular breaks ----------
+  var SCREEN = { lastAct: Date.now(), idle: 0, since: 0, saved: 0, warned: "" };
+  var NO_COUNT = { screenBreak: 1, screenDone: 1, readTimer: 1, hwBreak: 1 };
+  var NO_GATE = { screenBreak: 1, screenDone: 1, reading: 1, readSetup: 1, readTimer: 1, readThink: 1, book: 1 };
+  function screenSet() { var s = (S.prog && S.prog.settings) || {}; return { limit: s.screenLimit || 45, every: s.breakEvery || 15 }; }
+  function screenUsed() { var r = S.prog && S.prog.days[today()]; return Math.floor(((r && r.screen) || 0) / 60); }
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, function () { SCREEN.lastAct = Date.now(); }, true); });
+  setInterval(function () {
+    if (S.role !== "child" || !S.prog) return;
+    var active = document.visibilityState === "visible" && Date.now() - SCREEN.lastAct < 90000;
+    if (!active || NO_COUNT[S.view]) { SCREEN.idle += 5; if (SCREEN.idle >= 300) SCREEN.since = 0; return; }
+    SCREEN.idle = 0;
+    var d = dayRec(); d.screen = (d.screen || 0) + 5; SCREEN.since += 5;
+    if (Date.now() - SCREEN.saved > 60000) { SCREEN.saved = Date.now(); save(); }
+    var set = screenSet(), used = screenUsed();
+    if (set.limit - used === 5 && SCREEN.warned !== today()) { SCREEN.warned = today(); toast("⏱️ 5 minutes of screen time left today"); }
+    if (SCREEN.since >= set.every * 60) S.breakDue = true;
+    if (S.view === "home" && (S.breakDue || used >= set.limit)) go("home");
+  }, 5000);
+  function screenGate(view) {
+    if (S.role !== "child" || !S.prog || NO_GATE[view] || !VIEWS[view]) return null;
+    if (+(lsGet("ssg_break_until") || 0) > Date.now()) return "screenBreak";
+    if (screenUsed() >= screenSet().limit) return "screenDone";
+    if (S.breakDue) { S.breakDue = false; lsSet("ssg_break_until", String(Date.now() + 5 * 60000)); return "screenBreak"; }
+    return null;
+  }
+  VIEWS.screenBreak = function (o) {
+    var until = +(lsGet("ssg_break_until") || 0), timer = null;
+    var ideas = ["🧃 Have a drink of water", "🤸 Do 10 star jumps", "🍎 Have a healthy snack", "🧘 Stretch up to the sky", "🪟 Look out of the window", "💃 Have a little dance"];
+    $app.innerHTML = '<div class="readtimer"><div class="bookanim">🌈</div><h2>Break time!</h2><p>You\'ve been working hard for ' + screenSet().every + ' minutes. Rest your eyes and move your body!</p>' +
+      '<div class="bigtimer" id="tm">5:00</div><div class="steps" style="text-align:left">' + shuffle(ideas).slice(0, 3).map(function (x) { return "<div>" + x + "</div>"; }).join("") + '</div><div id="bk"></div></div>';
+    speak("Break time! Rest your eyes and move your body.", 0.95);
+    function tick() {
+      var el = $("#tm"); if (!el) return clearInterval(timer);
+      var left = Math.max(0, (until - Date.now()) / 1000);
+      el.textContent = fmtSecs(left);
+      if (left <= 0) {
+        clearInterval(timer); lsSet("ssg_break_until", null); SCREEN.since = 0;
+        el.textContent = "Ready! ⏰";
+        $("#bk").innerHTML = '<button class="btn block sun lg" id="back2">I\'m back! ▶</button>';
+        on("#back2", "click", function () { o && o.view ? go(o.view, o.arg) : go("home"); });
+      }
+    }
+    timer = setInterval(tick, 500); tick();
+  };
+  VIEWS.screenDone = function () {
+    var set = screenSet();
+    $app.innerHTML = '<div class="readtimer"><div class="bookanim">🌙</div><h2>That\'s your screen time for today!</h2><p>You\'ve used your ' + set.limit + ' minutes. Brilliant work, ' + esc(S.child.name) + "!</p>" +
+      '<p class="muted">Time to play, read a book or help in the kitchen. See you tomorrow! 👋</p>' +
+      '<button class="btn block sun lg" id="read">📚 Reading timer</button><div style="height:10px"></div><button class="btn block ghost" id="out">Sign out</button>' +
+      '<p class="muted" style="margin-top:14px;font-size:13px">Grown-ups: you can change the daily limit in the parent area.</p></div>';
+    on("#read", "click", function () { go("reading"); });
+    on("#out", "click", function () { signOut(); });
+  };
+  function screenMeter() {
+    var set = screenSet(), used = Math.min(screenUsed(), set.limit);
+    return '<div class="screenmeter"><span>⏱️ ' + used + " of " + set.limit + ' min today</span><div class="sm"><div style="width:' + used / set.limit * 100 + '%"></div></div></div>';
+  }
+
   // ----- homework egg, pets and Pet Catch game -----
   var PETS = [
     { id: "dragon", name: "baby dragon", body: "#5cc48a", belly: "#d8f5c4", spot: "#3e9e69" },
@@ -2554,15 +3159,63 @@
         st.pet = { kind: pet.id, name: nm, hatched: today() };
         S.prog.stars = (S.prog.stars || 0) + 10;
         save(true);
-        go("petGame", { pet: pet.id, name: nm, back: function () { go("hwHub", hwId); } });
+        go("hwAllDone", hwId);
       });
     }
     renderEgg();
   };
+  VIEWS.hwBreak = function (hwId) {
+    var left = 5 * 60, timer = null;
+    var ideas = ["🧃 Have a drink of water", "🤸 Do 10 star jumps", "🍎 Eat a healthy snack", "🧘 Stretch up to the sky", "🐱 Say hello to someone at home"];
+    $app.innerHTML = topbar("Break time ☕", true) +
+      '<div class="card center"><div class="celebrate">☕</div><h2>Have a 5 minute break!</h2><div class="bigtimer" id="tm">5:00</div>' +
+      '<div class="steps" style="text-align:left">' + shuffle(ideas).slice(0, 3).map(function (x) { return "<div>" + x + "</div>"; }).join("") + "</div>" +
+      '<div style="height:12px"></div><button class="btn block" id="back2">I\'m ready for the next job →</button></div>';
+    function stop() { if (timer) clearInterval(timer); timer = null; }
+    timer = setInterval(function () {
+      var el = $("#tm"); if (!el) return stop();
+      left--; el.textContent = Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2);
+      if (left <= 0) { stop(); SCREEN.since = 0; el.textContent = "Time's up! ⏰"; speak("Break over! Ready for your next job?", 0.95); }
+    }, 1000);
+    wireBack(function () { stop(); go("hwHub", hwId); });
+    on("#back2", "click", function () { stop(); go("hwHub", hwId); });
+  };
+  VIEWS.hwAllDone = function (hwId) {
+    var hw = hwById(hwId), p = hwState(hwId).pet || {}, pet = petById(p.kind);
+    $app.innerHTML = topbar("Homework done! 🎉", false) +
+      '<div class="card center"><div class="confetti">🎉 ✨ ⭐ ✨ 🎉</div><div class="petbox">' + creatureSvg(pet, 120) + "</div>" +
+      "<h2>" + esc(p.name || "Your pet") + " is in your album!</h2><p><b>" + esc(hw.title) + "</b> is all done. It's in your ✅ Done list now.</p></div>" +
+      '<div class="card center"><h2>Do you want to do your weekly practice now?</h2><p class="muted">Spellings, tricky words, book quiz and number families.</p>' +
+      '<button class="btn block sun" id="yes">Yes, let\'s go! 🌟</button><div style="height:10px"></div>' +
+      '<button class="btn block ghost" id="play">Play with ' + esc(p.name || "my pet") + ' first 🎮</button><div style="height:10px"></div>' +
+      '<button class="btn block ghost" id="no">Not now</button></div>';
+    speak("Do you want to do your weekly practice now?", 0.95);
+    on("#yes", "click", function () { go("home", { weekly: true }); });
+    on("#no", "click", function () { go("home"); });
+    on("#play", "click", function () { go("petGame", { pet: pet.id, name: p.name || "My pet", back: function () { go("hwAllDone", hwId); } }); });
+  };
+  VIEWS.album = function () {
+    var pets = myPets(), waiting = homeworkToDo();
+    $app.innerHTML = topbar("🐣 My pet album", true) +
+      '<p class="center muted" style="margin:-6px 0 12px">Hatch a pet every day: do your spellings, times tables and reading! Homework weeks hatch pets too.</p>' +
+      '<div class="album">' + pets.map(function (p, i) {
+        var hw = hwById(p.hw);
+        return '<button class="albumcard" data-i="' + i + '">' + creatureSvg(petById(p.kind), 84) + "<b>" + esc(p.name) + "</b><small>" + esc(petById(p.kind).name) + "<br>" + esc(hw ? hw.title : "Daily egg · " + niceDate(p.day)) + "</small></button>";
+      }).join("") + waiting.map(function (hw) {
+        var d = hwDoneCount(hw, (S.prog.hw || {})[hw.id]), n = hwMissions(hw).length;
+        return '<div class="albumcard egg">' + eggSvg(petFor(hw.id), d, n) + "<b>?</b><small>" + d + " of " + n + " jobs<br>" + esc(hw.title) + "</small></div>";
+      }).join("") + (dayEgg().hatched ? "" : '<div class="albumcard egg">' + eggSvg(petFor("day-" + today()), DAILY.filter(function (g) { return dailyDone(g.k); }).length, DAILY.length) + "<b>?</b><small>Today's egg<br>" + DAILY.filter(function (g) { return dailyDone(g.k); }).length + " of 3 done</small></div>") + "</div>" +
+      (pets.length ? '<p class="muted center">Tap a pet to play Pet Catch 🎮 · Best score ' + (S.prog.petBest || 0) + "</p>" : "");
+    wireBack(function () { go("home"); });
+    $$(".albumcard[data-i]").forEach(function (b) {
+      b.addEventListener("click", function () { var p = pets[+b.getAttribute("data-i")]; go("petGame", { pet: p.kind, name: p.name, back: function () { go("album"); } }); });
+    });
+  };
   function myPets() {
     var out = [];
-    (window.HOMEWORK || []).forEach(function (hw) { var st = (S.prog.hw || {})[hw.id]; if (st && st.pet && st.pet.hatched) out.push({ hw: hw.id, kind: st.pet.kind, name: st.pet.name }); });
-    return out;
+    (window.HOMEWORK || []).forEach(function (hw) { var st = (S.prog.hw || {})[hw.id]; if (st && st.pet && st.pet.hatched) out.push({ hw: hw.id, kind: st.pet.kind, name: st.pet.name, when: st.pet.hatched }); });
+    Object.keys(S.prog.dayEggs || {}).forEach(function (d) { var e = S.prog.dayEggs[d]; if (e.hatched) out.push({ day: d, kind: e.kind, name: e.name, when: e.hatched }); });
+    return out.sort(function (a, b) { return a.when < b.when ? 1 : -1; });
   }
   function petsStrip() {
     var pets = myPets();

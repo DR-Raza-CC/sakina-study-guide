@@ -254,6 +254,8 @@ export async function onRequest(context) {
               newPerDay: Math.max(1, Math.min(6, parseInt(st.newPerDay, 10) || 3)),
               testLen: Math.max(5, Math.min(20, parseInt(st.testLen, 10) || 10)),
               startWeek: /^[a-z0-9]{2,8}$/.test(String(st.startWeek || "")) ? String(st.startWeek) : "",
+              screenLimit: Math.max(15, Math.min(180, parseInt(st.screenLimit, 10) || 45)),
+              breakEvery: Math.max(10, Math.min(60, parseInt(st.breakEvery, 10) || 15)),
             };
           }
           if (Array.isArray(body.school)) {

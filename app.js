@@ -3040,11 +3040,13 @@
   var SCREEN = { lastAct: Date.now(), idle: 0, since: 0, saved: 0, warned: "" };
   var NO_COUNT = { screenBreak: 1, screenDone: 1, readTimer: 1, hwBreak: 1 };
   var NO_GATE = { screenBreak: 1, screenDone: 1, reading: 1, readSetup: 1, readTimer: 1, readThink: 1, book: 1 };
+  // Days a grown-up has switched screen time off (no limit, no breaks), from homework.js
+  function screenOff() { return (window.SCREEN_TIME_OFF || []).indexOf(today()) >= 0; }
   function screenSet() { var s = (S.prog && S.prog.settings) || {}; return { limit: s.screenLimit || 45, every: s.breakEvery || 15 }; }
   function screenUsed() { var r = S.prog && S.prog.days[today()]; return Math.floor(((r && r.screen) || 0) / 60); }
   ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, function () { SCREEN.lastAct = Date.now(); }, true); });
   setInterval(function () {
-    if (S.role !== "child" || !S.prog) return;
+    if (S.role !== "child" || !S.prog || screenOff()) return;
     var active = document.visibilityState === "visible" && Date.now() - SCREEN.lastAct < 90000;
     if (!active || NO_COUNT[S.view]) { SCREEN.idle += 5; if (SCREEN.idle >= 300) SCREEN.since = 0; return; }
     SCREEN.idle = 0;
@@ -3057,6 +3059,7 @@
   }, 5000);
   function screenGate(view) {
     if (S.role !== "child" || !S.prog || NO_GATE[view] || !VIEWS[view]) return null;
+    if (screenOff()) { S.breakDue = false; lsSet("ssg_break_until", null); return null; }
     if (+(lsGet("ssg_break_until") || 0) > Date.now()) return "screenBreak";
     if (screenUsed() >= screenSet().limit) return "screenDone";
     if (S.breakDue) { S.breakDue = false; lsSet("ssg_break_until", String(Date.now() + 5 * 60000)); return "screenBreak"; }
@@ -3091,6 +3094,7 @@
     on("#out", "click", function () { signOut(); });
   };
   function screenMeter() {
+    if (screenOff()) return '<div class="screenmeter"><span>⏱️ No screen timer today</span></div>';
     var set = screenSet(), used = Math.min(screenUsed(), set.limit);
     return '<div class="screenmeter"><span>⏱️ ' + used + " of " + set.limit + ' min today</span><div class="sm"><div style="width:' + used / set.limit * 100 + '%"></div></div></div>';
   }

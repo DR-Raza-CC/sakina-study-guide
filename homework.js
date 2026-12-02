@@ -13,6 +13,9 @@ window.STREAK_CREDIT = {
   gifts: { id: "spell-6day-2026-12-02", key: "spell", streaks: [2, 3, 4, 5, 6] }
 };
 
+// Days with no screen-time limit or breaks (YYYY-MM-DD).
+window.SCREEN_TIME_OFF = ["2026-12-02"];
+
 window.HOMEWORK = [
   {
     id: "hw-2026-11-30",

@@ -86,6 +86,15 @@
     p = p || {};
     Object.keys(b).forEach(function (k) { if (p[k] == null) p[k] = b[k]; });
     ["add", "mult"].forEach(function (k) { if (!p.maths[k]) p.maths[k] = { level: 0, unlocked: 0, passes: {}, history: [] }; });
+    // Days a grown-up has credited (practised away from the app), from homework.js
+    var cr = (window.STREAK_CREDIT || {}).spell || [];
+    p.credited = p.credited || {};
+    cr.forEach(function (d) {
+      if (p.credited["spell:" + d]) return;
+      p.credited["spell:" + d] = 1; S.creditNew = true;
+      p.days[d] = p.days[d] || {};
+      if (!p.days[d].spell) p.days[d].spell = { score: 0, total: 0, wrong: [], credited: true };
+    });
     return p;
   }
   function settings() {
@@ -244,7 +253,7 @@
         if (me.role === "child") {
           S.child = me.child;
           S.prog = normaliseProgress(me.progress);
-          if (seedPastHomework()) save();
+          if (seedPastHomework() || S.creditNew) { S.creditNew = false; save(); }
           S.lastSync = Date.now();
           go("home");
         } else go("parent");
@@ -383,6 +392,7 @@
     opts = opts || {};
     var t = today(), dt = S.prog.days[t] || {};
     var st = streak();
+    if (st > (S.prog.best || 0)) S.prog.best = st;
     var tricky = Object.keys(S.prog.words).filter(function (k) { var e = S.prog.words[k]; return e.x > 0 && e.b < 3; }).length;
     var monday = (function () { var d = new Date(); var day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); return ymd(d); })();
     var week = ["M", "T", "W", "T", "F", "S", "S"].map(function (l, i) {
@@ -1014,7 +1024,7 @@
       '<div class="card"><h3>✏️ Spellings</h3><p class="muted">Last 14 days</p><div class="cal">' + cal + "</div>" +
       '<div class="boxbar" style="margin-top:14px"><span style="width:' + (boxes[2] / totalBar * 100) + '%;background:#2bb673"></span><span style="width:' + (boxes[1] / totalBar * 100) + '%;background:#ffc93c"></span><span style="width:' + (boxes[0] / totalBar * 100) + '%;background:#ff7a59"></span></div>' +
       '<div class="legend"><span><i style="background:#2bb673"></i>Mastered ' + boxes[2] + '</span><span><i style="background:#ffc93c"></i>Getting there ' + boxes[1] + '</span><span><i style="background:#ff7a59"></i>Learning ' + boxes[0] + '</span><span><i style="background:#f1e8d8"></i>Not started ' + notStarted + "</span></div>" +
-      (tests.length ? '<table style="margin-top:12px"><tr><th>Day</th><th>Score</th><th>Missed</th></tr>' + tests.map(function (d) { var r = p.days[d].spell; return "<tr><td>" + niceDate(d) + "</td><td>" + r.score + "/" + r.total + "</td><td>" + esc((r.wrong || []).join(", ")) + "</td></tr>"; }).join("") + "</table>" : '<p class="muted" style="margin-top:12px">No tests yet.</p>') +
+      (tests.length ? '<table style="margin-top:12px"><tr><th>Day</th><th>Score</th><th>Missed</th></tr>' + tests.map(function (d) { var r = p.days[d].spell; return "<tr><td>" + niceDate(d) + "</td><td>" + (r.credited ? "Added by a grown-up" : r.score + "/" + r.total) + "</td><td>" + esc((r.wrong || []).join(", ")) + "</td></tr>"; }).join("") + "</table>" : '<p class="muted" style="margin-top:12px">No tests yet.</p>') +
       (trickiest.length ? '<p style="margin-top:12px"><b>Trickiest words</b></p><div class="chips">' + trickiest.map(function (k) { return '<span class="chip bad">' + esc(p.words[k].w) + " ✗" + p.words[k].x + "</span>"; }).join("") + "</div>" : "") +
       "</div>" +
       '<div class="card"><h3>🏫 This week\'s school spellings</h3><p class="muted">Type the words from Heathland\'s homework sheet, one per line. These are taught first and tested every day until known. Add a sentence after a | if you like.</p>' +

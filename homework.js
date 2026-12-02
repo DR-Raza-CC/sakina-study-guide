@@ -6,6 +6,9 @@
 // Sheets marked done: true were completed on paper. They get no missions,
 // but their spellings and maths keep coming back for review.
 
+// Spelling streak days a grown-up has added (practised away from the app).
+window.STREAK_CREDIT = { spell: ["2026-11-30", "2026-12-01", "2026-12-02"] };
+
 window.HOMEWORK = [
   {
     id: "hw-2026-11-30",

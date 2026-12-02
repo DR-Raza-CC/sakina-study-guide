@@ -94,7 +94,14 @@
       p.credited["spell:" + d] = 1; S.creditNew = true;
       p.days[d] = p.days[d] || {};
       if (!p.days[d].spell) p.days[d].spell = { score: 0, total: 0, wrong: [], credited: true };
+      p.days[d].gift = p.days[d].gift || {}; p.days[d].gift.spell = 1;
     });
+    // Streak surprises a grown-up has given (opened one by one from the home screen)
+    var gp = (window.STREAK_CREDIT || {}).gifts;
+    if (gp && !p.credited["gifts:" + gp.id]) {
+      p.credited["gifts:" + gp.id] = 1; S.creditNew = true;
+      p.pendingGifts = (p.pendingGifts || []).concat(gp.streaks.map(function (n) { return { key: gp.key || "spell", streak: n }; }));
+    }
     return p;
   }
   function settings() {
@@ -418,6 +425,7 @@
       screenMeter() +
       '<div class="stats"><div class="stat"><div class="big">🔥 ' + st + '</div><div class="lbl">day streak' + (S.prog.best > st ? " · best " + S.prog.best : "") + '</div></div>' +
       '<div class="stat"><div class="big">⭐ ' + (S.prog.stars || 0) + '</div><div class="lbl">stars</div></div></div>' +
+      ((S.prog.pendingGifts || []).length ? '<button class="btn block gift call" id="gpack">🎁 You have ' + S.prog.pendingGifts.length + " streak surprise" + (S.prog.pendingGifts.length > 1 ? "s" : "") + " to open!</button>" : "") +
       // 1. homework
       '<h2 class="sec">📝 Homework</h2>' +
       (todo.length ? homeworkTiles(todo)
@@ -448,6 +456,7 @@
     on("#wegg", "click", function () { if (dayGoalsMet()) go("weekHatch"); else toast("Finish today's spellings, times tables and reading to hatch it!"); });
     on("#nums", "click", function () { go("numbers"); });
     on("#album", "click", function () { go("album"); });
+    on("#gpack", "click", function () { go("giftPack"); });
     on("#stk", "click", function () { go("stickers", { back: function () { go("home"); } }); });
     $$("[data-hw]").forEach(function (b) { b.addEventListener("click", function () { go("hwHub", b.getAttribute("data-hw")); }); });
     $$("[data-done]").forEach(function (b) { b.addEventListener("click", function () { go("hwHub", b.getAttribute("data-done")); }); });
@@ -3371,6 +3380,23 @@
     d.gift[key] = 1; save();
     return { key: key, streak: st };
   }
+  VIEWS.giftPack = function () {
+    var list = S.prog.pendingGifts || [];
+    if (!list.length) return go("home");
+    var top = list.reduce(function (m, g) { return Math.max(m, g.streak); }, 0);
+    $app.innerHTML = topbar("Streak surprises 🎁", true) +
+      '<div class="card center"><div class="celebrate">🔥</div><h2>' + top + "-day " + STREAKS[list[0].key].name + " streak!</h2>" +
+      "<p>You kept it going every day, so you've earned a surprise for each day. Tap a box to open it!</p>" +
+      '<div class="giftrow">' + list.map(function (g, i) { return '<button class="giftbox small' + (MILESTONES.indexOf(g.streak) >= 0 ? " gold" : "") + '" data-i="' + i + '" aria-label="Day ' + g.streak + ' surprise">🎁<small>Day ' + g.streak + "</small></button>"; }).join("") + "</div></div>";
+    wireBack(function () { go("home"); });
+    $$(".giftbox[data-i]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var g = list.splice(+b.getAttribute("data-i"), 1)[0];
+        S.prog.pendingGifts = list; save(true);
+        go("surprise", { g: g, back: function () { go(list.length ? "giftPack" : "stickers", list.length ? undefined : { back: function () { go("home"); } }); } });
+      });
+    });
+  };
   function giftButton(g) {
     if (!g) return "";
     if (g.none) return '<div class="tipbox" style="margin-top:12px">🔥 You started a <b>' + STREAKS[g.key].name + ' streak</b>! Come back tomorrow to keep it going, and a surprise 🎁 will be waiting.</div>';

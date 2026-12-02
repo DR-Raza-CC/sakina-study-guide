@@ -7,7 +7,11 @@
 // but their spellings and maths keep coming back for review.
 
 // Spelling streak days a grown-up has added (practised away from the app).
-window.STREAK_CREDIT = { spell: ["2026-11-30", "2026-12-01", "2026-12-02"] };
+window.STREAK_CREDIT = {
+  spell: ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"],
+  // Streak surprises to open (days 3 and 5 are golden)
+  gifts: { id: "spell-6day-2026-12-02", key: "spell", streaks: [2, 3, 4, 5, 6] }
+};
 
 window.HOMEWORK = [
   {

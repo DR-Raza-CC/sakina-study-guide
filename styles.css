@@ -532,3 +532,15 @@ h2.sec { font-size: 20px; margin: 22px 4px 10px; }
 .giftrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 .giftbox.small { margin: 0; width: 76px; height: 86px; font-size: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .giftbox.small small { font-size: 12px; font-weight: 800; color: var(--muted); }
+
+/* games arcade */
+.petpick { display: flex; gap: 8px; overflow-x: auto; padding: 8px 2px 2px; }
+.pp { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border: 3px solid #f0e6c8; border-radius: 16px; padding: 6px 8px; font: inherit; color: inherit; cursor: pointer; min-width: 70px; }
+.pp.on { border-color: var(--coral); background: #fff6f2; } .pp small { font-weight: 800; font-size: 12px; }
+.memgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 420px; margin: 10px auto; }
+.mem { aspect-ratio: 1; border: 0; border-radius: 16px; font-size: 34px; cursor: pointer; position: relative; background: transparent; perspective: 600px; padding: 0; }
+.mem span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 16px; backface-visibility: hidden; transition: transform .35s; }
+.mem .back { background: linear-gradient(135deg, var(--plum), #a689d3); color: #fff; font-size: 26px; box-shadow: 0 4px 0 #5d4583; }
+.mem .front { background: #fff; transform: rotateY(180deg); box-shadow: 0 4px 0 #eadfca; } .mem .front svg { width: 80%; height: 80%; }
+.mem.flip .back, .mem.done .back { transform: rotateY(180deg); } .mem.flip .front, .mem.done .front { transform: rotateY(360deg); }
+.mem.done .front { background: var(--good-bg); }

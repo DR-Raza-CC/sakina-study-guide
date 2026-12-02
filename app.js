@@ -440,6 +440,7 @@
       }).join("") + "</div>" +
       // 3. collection
       '<h2 class="sec">🐾 My collection</h2>' +
+      '<button class="tile" id="games"><div class="emoji bg-coral">🎮</div><div style="flex:1"><div class="t">Games</div><div class="s">' + (myPets().length ? "Fruit Slice, Bubble Pop, Pet Hop and more" : "Hatch a pet to unlock 5 games!") + "</div></div>" + (myPets().length ? '<span class="badge go">Play!</span>' : '<span class="badge">🔒</span>') + "</button>" +
       '<div class="row2"><button class="tile mini" id="album"><div class="emoji bg-plum">🐣</div><div><div class="t">Pet album</div><div class="s">' + myPets().length + " pets</div></div></button>" +
       '<button class="tile mini" id="stk"><div class="emoji bg-sun">📒</div><div><div class="t">Stickers</div><div class="s">' + Object.keys(S.prog.stickers || {}).length + " stickers</div></div></button></div>" +
       // 4. done
@@ -456,6 +457,7 @@
     on("#wegg", "click", function () { if (dayGoalsMet()) go("weekHatch"); else toast("Finish today's spellings, times tables and reading to hatch it!"); });
     on("#nums", "click", function () { go("numbers"); });
     on("#album", "click", function () { go("album"); });
+    on("#games", "click", function () { go("arcade"); });
     on("#gpack", "click", function () { go("giftPack"); });
     on("#stk", "click", function () { go("stickers", { back: function () { go("home"); } }); });
     $$("[data-hw]").forEach(function (b) { b.addEventListener("click", function () { go("hwHub", b.getAttribute("data-hw")); }); });
@@ -3215,7 +3217,7 @@
     speak("Do you want to do your weekly practice now?", 0.95);
     on("#yes", "click", function () { go("home", { weekly: true }); });
     on("#no", "click", function () { go("home"); });
-    on("#play", "click", function () { go("petGame", { pet: pet.id, name: p.name || "My pet", back: function () { go("hwAllDone", hwId); } }); });
+    on("#play", "click", function () { go("arcade", { pet: pet.id, name: p.name || "My pet" }); });
   };
   VIEWS.album = function () {
     var pets = myPets(), waiting = homeworkToDo();
@@ -3228,10 +3230,10 @@
         var d = hwDoneCount(hw, (S.prog.hw || {})[hw.id]), n = hwMissions(hw).length;
         return '<div class="albumcard egg">' + eggSvg(petFor(hw.id), d, n) + "<b>?</b><small>" + d + " of " + n + " jobs<br>" + esc(hw.title) + "</small></div>";
       }).join("") + (dayEgg().hatched ? "" : '<div class="albumcard egg">' + eggSvg(petFor("day-" + today()), DAILY.filter(function (g) { return dailyDone(g.k); }).length, DAILY.length) + "<b>?</b><small>Today's egg<br>" + DAILY.filter(function (g) { return dailyDone(g.k); }).length + " of 3 done</small></div>") + "</div>" +
-      (pets.length ? '<p class="muted center">Tap a pet to play Pet Catch 🎮 · Best score ' + (S.prog.petBest || 0) + "</p>" : "");
+      (pets.length ? '<p class="muted center">Tap a pet to play games with it 🎮</p>' : "");
     wireBack(function () { go("home"); });
     $$(".albumcard[data-i]").forEach(function (b) {
-      b.addEventListener("click", function () { var p = pets[+b.getAttribute("data-i")]; go("petGame", { pet: p.kind, name: p.name, back: function () { go("album"); } }); });
+      b.addEventListener("click", function () { var p = pets[+b.getAttribute("data-i")]; go("arcade", { pet: p.kind, name: p.name }); });
     });
   };
   function myPets() {
@@ -3330,6 +3332,306 @@
     on("#start", "click", start);
     img.onload = function () { draw(0); };
     draw(0);
+  };
+
+  // ================= Games arcade =================
+  var GAMES = [
+    { id: "slice", emoji: "🍉", name: "Fruit Slice", sub: "Swipe to slice the fruit. Miss the bombs!", colour: "coral" },
+    { id: "bubble", emoji: "🫧", name: "Bubble Pop", sub: "Pop as many bubbles as you can in 45 seconds", colour: "sky" },
+    { id: "hop", emoji: "🪽", name: "Pet Hop", sub: "Tap to fly your pet through the gaps", colour: "teal" },
+    { id: "match", emoji: "🃏", name: "Memory Match", sub: "Find all the matching pairs", colour: "plum" },
+    { id: "catch", emoji: "⭐", name: "Pet Catch", sub: "Catch the treats, dodge the rocks", colour: "sun" }
+  ];
+  function gameBest(id) { if (id === "catch") return S.prog.petBest || 0; return ((S.prog.gameBest || {})[id]) || 0; }
+  function setGameBest(id, v, lowerIsBetter) {
+    var old = gameBest(id), better = lowerIsBetter ? (!old || v < old) : v > old;
+    if (!better) return false;
+    if (id === "catch") S.prog.petBest = v; else { S.prog.gameBest = S.prog.gameBest || {}; S.prog.gameBest[id] = v; }
+    save(); return true;
+  }
+  VIEWS.arcade = function (o) {
+    o = o || {};
+    var pets = myPets();
+    if (!pets.length) {
+      $app.innerHTML = topbar("🎮 Games", true) + '<div class="card center"><div class="celebrate">🥚</div><h2>Hatch a pet to unlock the games!</h2><p>Do your spellings, times tables and reading today to hatch today\'s egg.</p></div>';
+      return wireBack(function () { go("home"); });
+    }
+    var cur = o.pet ? pets.find(function (p) { return p.kind === o.pet && p.name === o.name; }) || pets[0] : pets[0];
+    $app.innerHTML = topbar("🎮 Games", true) +
+      '<div class="card"><b>Play with:</b><div class="petpick">' + pets.map(function (p, i) {
+        return '<button class="pp' + (p === cur ? " on" : "") + '" data-i="' + i + '">' + creatureSvg(petById(p.kind), 48) + "<small>" + esc(p.name) + "</small></button>";
+      }).join("") + "</div></div>" +
+      GAMES.map(function (g) {
+        var b = gameBest(g.id);
+        return '<button class="tile" data-g="' + g.id + '"><div class="emoji bg-' + g.colour + '">' + g.emoji + '</div><div style="flex:1"><div class="t">' + g.name + '</div><div class="s">' + g.sub + "</div></div>" +
+          (b ? '<span class="badge">🏆 ' + b + (g.id === "match" ? " moves" : "") + "</span>" : "") + "</button>";
+      }).join("");
+    wireBack(function () { go("home"); });
+    $$(".pp").forEach(function (b) { b.addEventListener("click", function () { var p = pets[+b.getAttribute("data-i")]; go("arcade", { pet: p.kind, name: p.name }); }); });
+    $$("[data-g]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-g"), back = function () { go("arcade", { pet: cur.kind, name: cur.name }); };
+        var arg = { pet: cur.kind, name: cur.name, back: back };
+        go({ slice: "gSlice", bubble: "gBubble", hop: "gHop", match: "gMatch", catch: "petGame" }[id], arg);
+      });
+    });
+  };
+
+  // Shared canvas set-up for the action games.
+  function gameShell(o, title, introHtml) {
+    var pet = petById(o.pet);
+    $app.innerHTML = topbar(title, true) +
+      '<div class="gamehud"><span id="score">⭐ 0</span><span id="lives"></span><span class="muted" id="bestlbl"></span></div>' +
+      '<div class="gamewrap"><canvas id="cv"></canvas><div class="gameover" id="ov"><div class="petbox">' + creatureSvg(pet, 90) + "</div>" + introHtml + '<button class="btn sun" id="start">Start! ▶</button></div></div>';
+    var cv = $("#cv"), wrap = cv.parentNode, c = cv.getContext("2d");
+    var W = wrap.clientWidth, H = Math.min(540, Math.max(400, window.innerHeight - 190)), dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; c.scale(dpr, dpr);
+    cv.style.touchAction = "none";
+    var img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(creatureSvg(pet, 100));
+    return { pet: pet, cv: cv, c: c, W: W, H: H, img: img };
+  }
+  function gameOver(o, id, score, label, lowerIsBetter, again) {
+    var isBest = setGameBest(id, score, lowerIsBetter), best = gameBest(id);
+    $("#ov").innerHTML = '<div class="petbox">' + creatureSvg(petById(o.pet), 90) + "</div><h2>" + (isBest ? "New best score! 🏆" : pick(["Great playing!", "Brilliant!", "So close!", "Well played!"])) + "</h2>" +
+      '<div class="score">' + score + (label ? " " + label : "") + '</div><p class="muted">Best: ' + best + (label ? " " + label : "") + "</p>" +
+      '<div class="row" style="justify-content:center"><button class="btn sun" id="again">Play again ↻</button><button class="btn ghost" id="done">Games</button></div>';
+    $("#ov").style.display = "flex";
+    on("#again", "click", again);
+    on("#done", "click", o.back);
+    speak(isBest ? "New best score!" : "Well played!", 0.95);
+  }
+  function hearts(n, max) { max = max || 3; return "❤️".repeat(Math.max(0, n)) + "🤍".repeat(Math.max(0, max - n)); }
+
+  // ----- Fruit Slice -----
+  VIEWS.gSlice = function (o) {
+    var G = gameShell(o, "🍉 Fruit Slice", "<h2>Slice the fruit!</h2><p>Swipe your finger (or drag the mouse) across the fruit.<br>🍍 golden pineapple = 5 points<br>Don't slice the 💣 bombs!</p><p class=\"muted\">You have 5 hearts. You lose one for each bomb you slice or fruit you miss.</p>");
+    var c = G.c, W = G.W, H = G.H, cv = G.cv;
+    var FRUIT = ["🍉", "🍊", "🍎", "🍌", "🍓", "🥝", "🍑", "🍇", "🍋", "🥥"];
+    var items = [], pieces = [], trail = [], pops = [], score = 0, lives = 5, running = false, raf = null, t0 = 0, lastSpawn = 0, flash = 0, down = false;
+    $("#bestlbl").textContent = "Best " + gameBest("slice");
+    function hud() { $("#score").textContent = "⭐ " + score; $("#lives").textContent = hearts(lives, 5); }
+    function stop() { running = false; if (raf) cancelAnimationFrame(raf); }
+    wireBack(function () { stop(); o.back(); });
+    function launch(el) {
+      var n = 1 + (Math.random() < Math.min(0.6, el / 60) ? 1 : 0) + (el > 30 && Math.random() < 0.3 ? 1 : 0);
+      for (var i = 0; i < n; i++) {
+        var r = Math.random(), kind = r < 0.12 + Math.min(0.1, el / 300) ? "bomb" : r > 0.95 ? "gold" : "fruit";
+        var x = W * (0.2 + Math.random() * 0.6);
+        items.push({ x: x, y: H + 30, vx: (W / 2 - x) / 90 + (Math.random() - 0.5) * 2, vy: -(H / 48 + Math.random() * 2.2), r: 26, rot: 0, vr: (Math.random() - 0.5) * 0.1,
+          e: kind === "bomb" ? "💣" : kind === "gold" ? "🍍" : pick(FRUIT), kind: kind });
+      }
+    }
+    function pt(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() }; }
+    cv.addEventListener("pointerdown", function (e) { down = true; trail = [pt(e)]; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", function (e) { if (!down && e.pointerType !== "mouse") return; if (!down && !e.buttons) return; var p = pt(e); trail.push(p); if (running) sliceAlong(trail[trail.length - 2], p); });
+    window.addEventListener("pointerup", function () { down = false; });
+    function segHit(a, b, it) {
+      if (!a) return false;
+      var dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((it.x - a.x) * dx + (it.y - a.y) * dy) / l2));
+      var px = a.x + t * dx - it.x, py = a.y + t * dy - it.y;
+      return px * px + py * py < it.r * it.r;
+    }
+    var swipeCount = 0, swipeTimer = 0;
+    function sliceAlong(a, b) {
+      items = items.filter(function (it) {
+        if (!segHit(a, b, it)) return true;
+        if (it.kind === "bomb") {
+          lives--; flash = 24; hud(); pops.push({ x: it.x, y: it.y, t: "💥", life: 30 });
+          if (navigator.vibrate) navigator.vibrate(120);
+          return false;
+        }
+        var pts = it.kind === "gold" ? 5 : 1; score += pts; swipeCount++; swipeTimer = 12;
+        pieces.push({ e: it.e, x: it.x - 6, y: it.y, vx: it.vx - 2.2, vy: it.vy - 1, rot: it.rot, vr: -0.12, side: 0 }, { e: it.e, x: it.x + 6, y: it.y, vx: it.vx + 2.2, vy: it.vy - 1, rot: it.rot, vr: 0.12, side: 1 });
+        pops.push({ x: it.x, y: it.y - 20, t: "+" + pts, life: 30 });
+        hud(); return false;
+      });
+    }
+    function drawEmoji(e, x, y, rot, size, side) {
+      c.save(); c.translate(x, y); c.rotate(rot); c.font = size + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      if (side != null) { c.beginPath(); c.rect(side ? 0 : -size, -size, size, size * 2); c.clip(); }
+      c.fillText(e, 0, 0); c.restore();
+    }
+    function draw() {
+      var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#5b3a29"); g.addColorStop(1, "#8a5a3c");
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.strokeStyle = "rgba(0,0,0,.12)"; c.lineWidth = 2; for (var yy = 40; yy < H; yy += 60) { c.beginPath(); c.moveTo(0, yy); c.lineTo(W, yy + 8); c.stroke(); }
+      if (flash > 0) { c.fillStyle = "rgba(255,80,80," + flash / 60 + ")"; c.fillRect(0, 0, W, H); }
+      items.forEach(function (it) { drawEmoji(it.e, it.x, it.y, it.rot, 48); });
+      pieces.forEach(function (p) { drawEmoji(p.e, p.x, p.y, p.rot, 48, p.side); });
+      var now = performance.now(); trail = trail.filter(function (p) { return now - p.t < 140; });
+      if (trail.length > 1) { c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 6; c.lineCap = "round"; c.beginPath(); c.moveTo(trail[0].x, trail[0].y); trail.forEach(function (p) { c.lineTo(p.x, p.y); }); c.stroke(); }
+      c.font = "bold 24px sans-serif"; c.textAlign = "center";
+      pops.forEach(function (p) { c.globalAlpha = p.life / 30; c.fillStyle = "#fff"; c.fillText(p.t, p.x, p.y); c.globalAlpha = 1; });
+    }
+    function frame(ts) {
+      if (!running) return; if (!document.body.contains(cv)) return stop();
+      var el = (ts - t0) / 1000, every = Math.max(650, 1500 - el * 18);
+      if (ts - lastSpawn > every) { lastSpawn = ts; launch(el); }
+      var grav = H / 2600;
+      items = items.filter(function (it) {
+        it.x += it.vx; it.y += it.vy; it.vy += grav; it.rot += it.vr;
+        if (it.y > H + 40 && it.vy > 0) { if (it.kind !== "bomb") { lives--; flash = 14; hud(); } return false; }
+        return true;
+      });
+      pieces = pieces.filter(function (p) { p.x += p.vx; p.y += p.vy; p.vy += grav; p.rot += p.vr; return p.y < H + 60; });
+      pops = pops.filter(function (p) { p.y -= 0.8; return --p.life > 0; });
+      if (swipeTimer > 0 && --swipeTimer === 0) { if (swipeCount >= 3) { score += 2; pops.push({ x: W / 2, y: H / 3, t: "Combo! +2", life: 40 }); hud(); } swipeCount = 0; }
+      if (flash > 0) flash--;
+      draw();
+      if (lives <= 0) { stop(); return gameOver(o, "slice", score, "", false, start); }
+      raf = requestAnimationFrame(frame);
+    }
+    function start() {
+      items = []; pieces = []; pops = []; score = 0; lives = 5; flash = 0; hud(); $("#ov").style.display = "none"; running = true;
+      raf = requestAnimationFrame(function (ts) { t0 = ts; lastSpawn = ts - 1200; frame(ts); });
+    }
+    on("#start", "click", start);
+    hud(); draw();
+  };
+
+  // ----- Bubble Pop -----
+  VIEWS.gBubble = function (o) {
+    var G = gameShell(o, "🫧 Bubble Pop", "<h2>Pop the bubbles!</h2><p>Tap the bubbles before they float away.<br>🌟 gold bubbles = 3 points<br>Find " + esc(o.name) + " in a bubble = 5 points!</p><p class=\"muted\">You have 45 seconds.</p>");
+    var c = G.c, W = G.W, H = G.H, cv = G.cv, img = G.img;
+    var IN = ["⭐", "🍓", "🎈", "🦋", "🍩", "🌸", "🐠", "🍭"];
+    var bubbles = [], pops = [], score = 0, running = false, raf = null, t0 = 0, lastSpawn = 0, LEN = 45;
+    $("#bestlbl").textContent = "Best " + gameBest("bubble");
+    function hud(left) { $("#score").textContent = "⭐ " + score; $("#lives").textContent = "⏱️ " + Math.max(0, Math.ceil(left)) + "s"; }
+    function stop() { running = false; if (raf) cancelAnimationFrame(raf); }
+    wireBack(function () { stop(); o.back(); });
+    cv.addEventListener("pointerdown", function (e) {
+      if (!running) return;
+      var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      for (var i = bubbles.length - 1; i >= 0; i--) {
+        var b = bubbles[i];
+        if ((b.x - x) * (b.x - x) + (b.y - y) * (b.y - y) < (b.r + 6) * (b.r + 6)) {
+          var pts = b.kind === "pet" ? 5 : b.kind === "gold" ? 3 : 1; score += pts;
+          pops.push({ x: b.x, y: b.y, r: b.r, t: "+" + pts, life: 24 });
+          bubbles.splice(i, 1); break;
+        }
+      }
+    });
+    function draw() {
+      var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#bfe6ff"); g.addColorStop(1, "#7cc4ef");
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      bubbles.forEach(function (b) {
+        c.beginPath(); c.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        c.fillStyle = b.kind === "gold" ? "rgba(255,214,90,.45)" : "rgba(255,255,255,.35)"; c.fill();
+        c.lineWidth = 3; c.strokeStyle = b.kind === "gold" ? "#f5b400" : "rgba(255,255,255,.9)"; c.stroke();
+        c.beginPath(); c.arc(b.x - b.r * 0.4, b.y - b.r * 0.4, b.r * 0.18, 0, Math.PI * 2); c.fillStyle = "rgba(255,255,255,.8)"; c.fill();
+        if (b.kind === "pet") { if (img.complete) c.drawImage(img, b.x - b.r * 0.75, b.y - b.r * 0.75, b.r * 1.5, b.r * 1.5); }
+        else { c.font = Math.round(b.r) + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(b.kind === "gold" ? "🌟" : b.e, b.x, b.y + 2); }
+      });
+      pops.forEach(function (p) {
+        c.globalAlpha = p.life / 24; c.strokeStyle = "#fff"; c.lineWidth = 2;
+        for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4, d = p.r + (24 - p.life) * 1.5; c.beginPath(); c.moveTo(p.x + Math.cos(a) * p.r * 0.8, p.y + Math.sin(a) * p.r * 0.8); c.lineTo(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d); c.stroke(); }
+        c.fillStyle = "#1f4e79"; c.font = "bold 22px sans-serif"; c.textAlign = "center"; c.fillText(p.t, p.x, p.y - p.r - 6); c.globalAlpha = 1;
+      });
+    }
+    function frame(ts) {
+      if (!running) return; if (!document.body.contains(cv)) return stop();
+      var el = (ts - t0) / 1000, left = LEN - el, every = Math.max(260, 700 - el * 10);
+      if (ts - lastSpawn > every) {
+        lastSpawn = ts; var r = Math.random(), kind = r < 0.06 ? "pet" : r < 0.18 ? "gold" : "plain", rad = kind === "plain" ? 26 + Math.random() * 14 : 30;
+        bubbles.push({ x: rad + Math.random() * (W - rad * 2), y: H + rad, r: rad, v: 1.3 + Math.random() * 1.2 + el / 30 + (kind !== "plain" ? 0.8 : 0), wob: Math.random() * 6, kind: kind, e: pick(IN) });
+      }
+      bubbles = bubbles.filter(function (b) { b.y -= b.v; b.x += Math.sin((ts / 400) + b.wob) * 0.6; return b.y > -b.r; });
+      pops = pops.filter(function (p) { return --p.life > 0; });
+      hud(left); draw();
+      if (left <= 0) { stop(); return gameOver(o, "bubble", score, "", false, start); }
+      raf = requestAnimationFrame(frame);
+    }
+    function start() {
+      bubbles = []; pops = []; score = 0; $("#ov").style.display = "none"; running = true;
+      raf = requestAnimationFrame(function (ts) { t0 = ts; lastSpawn = 0; frame(ts); });
+    }
+    on("#start", "click", start);
+    hud(LEN); draw();
+  };
+
+  // ----- Pet Hop (fly through the gaps) -----
+  VIEWS.gHop = function (o) {
+    var G = gameShell(o, "🪽 Pet Hop", "<h2>Help " + esc(o.name) + " fly!</h2><p>Tap the screen (or press space) to flap up.<br>Fly through the gaps between the trees. Each gap = 1 point.</p>");
+    var c = G.c, W = G.W, H = G.H, cv = G.cv, img = G.img;
+    var y, vy, pipes, score, running = false, raf = null, last = 0, ground = H - 30, PS = 46, GAP = Math.max(165, H * 0.37);
+    $("#bestlbl").textContent = "Best " + gameBest("hop");
+    $("#lives").textContent = "";
+    function stop() { running = false; if (raf) cancelAnimationFrame(raf); document.removeEventListener("keydown", onKey); }
+    wireBack(function () { stop(); o.back(); });
+    function flap() { if (running) vy = -5.8; }
+    function onKey(e) { if (!document.body.contains(cv)) return stop(); if (e.key === " " || e.key === "ArrowUp") { e.preventDefault(); flap(); } }
+    cv.addEventListener("pointerdown", flap);
+    function draw() {
+      var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#9ed8ff"); g.addColorStop(1, "#e9f7ff"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = "rgba(255,255,255,.8)"; [[60, 70], [W - 90, 120], [W / 2, 50]].forEach(function (p) { c.beginPath(); c.arc(p[0], p[1], 22, 0, 7); c.arc(p[0] + 22, p[1] + 4, 18, 0, 7); c.arc(p[0] - 22, p[1] + 6, 16, 0, 7); c.fill(); });
+      (pipes || []).forEach(function (p) {
+        c.fillStyle = "#5cb85c"; c.fillRect(p.x, 0, 56, p.top); c.fillRect(p.x, p.top + GAP, 56, ground - p.top - GAP);
+        c.fillStyle = "#3e8e41"; c.fillRect(p.x - 4, p.top - 16, 64, 16); c.fillRect(p.x - 4, p.top + GAP, 64, 16);
+      });
+      c.fillStyle = "#c8a165"; c.fillRect(0, ground, W, H - ground); c.fillStyle = "#8bc34a"; c.fillRect(0, ground, W, 8);
+      if (img.complete) { c.save(); c.translate(W * 0.28, y); c.rotate(Math.max(-0.4, Math.min(0.6, vy / 12))); c.drawImage(img, -PS / 2, -PS / 2, PS, PS); c.restore(); }
+      c.fillStyle = "#fff"; c.strokeStyle = "#1f4e79"; c.lineWidth = 5; c.font = "bold 40px sans-serif"; c.textAlign = "center";
+      if (running) { c.strokeText(score, W / 2, 60); c.fillText(score, W / 2, 60); }
+    }
+    function frame(ts) {
+      if (!running) return; if (!document.body.contains(cv)) return stop();
+      vy += 0.27; y += vy;
+      var speed = 2.1 + Math.min(1.5, score / 15);
+      if (!pipes.length || pipes[pipes.length - 1].x < W - 240) pipes.push({ x: W + 10, top: 50 + Math.random() * (ground - GAP - 100), passed: false });
+      var px = W * 0.28, hit = y > ground - PS / 2 + 4 || y < -20;
+      pipes = pipes.filter(function (p) {
+        p.x -= speed;
+        if (!p.passed && p.x + 56 < px - PS / 2) { p.passed = true; score++; $("#score").textContent = "⭐ " + score; }
+        if (px + PS / 2 - 8 > p.x && px - PS / 2 + 8 < p.x + 56 && (y - PS / 2 + 8 < p.top || y + PS / 2 - 8 > p.top + GAP)) hit = true;
+        return p.x > -70;
+      });
+      draw();
+      if (hit) { stop(); if (navigator.vibrate) navigator.vibrate(100); return gameOver(o, "hop", score, "", false, start); }
+      raf = requestAnimationFrame(frame);
+    }
+    function start() {
+      y = H / 2; vy = -4; pipes = []; score = 0; $("#score").textContent = "⭐ 0"; $("#ov").style.display = "none"; running = true;
+      document.addEventListener("keydown", onKey);
+      raf = requestAnimationFrame(frame);
+    }
+    on("#start", "click", start);
+    y = H / 2; vy = 0; pipes = []; score = 0; img.onload = draw; draw();
+  };
+
+  // ----- Memory Match -----
+  VIEWS.gMatch = function (o) {
+    var faces = shuffle(STICKERS.map(function (s) { return s[0]; })).slice(0, 7).concat(["PET"]);
+    var deck = shuffle(faces.concat(faces)), open = [], matched = 0, moves = 0, lock = false, t0 = Date.now();
+    var petImg = creatureSvg(petById(o.pet), 46);
+    $app.innerHTML = topbar("🃏 Memory Match", true) +
+      '<div class="gamehud"><span id="mv">Moves: 0</span><span id="pr">Pairs: 0 / 8</span><span class="muted">Best ' + (gameBest("match") ? gameBest("match") + " moves" : "–") + "</span></div>" +
+      '<div class="memgrid">' + deck.map(function (f, i) { return '<button class="mem" data-i="' + i + '"><span class="back">❓</span><span class="front">' + (f === "PET" ? petImg : f) + "</span></button>"; }).join("") + "</div>" +
+      '<p class="center muted">Tap two cards. If they match, they stay open! Find ' + esc(o.name) + " too.</p><div id=\"fin\"></div>";
+    wireBack(o.back);
+    $$(".mem").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (lock || b.classList.contains("flip") || b.classList.contains("done")) return;
+        b.classList.add("flip"); open.push(b);
+        if (open.length < 2) return;
+        moves++; $("#mv").textContent = "Moves: " + moves;
+        var a = open[0], d = open[1], same = deck[+a.getAttribute("data-i")] === deck[+d.getAttribute("data-i")];
+        open = [];
+        if (same) {
+          a.classList.add("done"); d.classList.add("done"); matched++; $("#pr").textContent = "Pairs: " + matched + " / 8";
+          if (matched === 8) {
+            var isBest = setGameBest("match", moves, true), secs = Math.round((Date.now() - t0) / 1000);
+            $("#fin").innerHTML = '<div class="card center"><div class="confetti">🎉 ✨ ⭐ ✨ 🎉</div><h2>' + (isBest ? "New best! 🏆" : "You found them all!") + "</h2><p><b>" + moves + " moves</b> in " + fmtSecs(secs) + '</p><div class="row" style="justify-content:center"><button class="btn sun" id="again">Play again ↻</button><button class="btn ghost" id="done">Games</button></div></div>';
+            speak(isBest ? "New best!" : "You found them all!", 0.95);
+            on("#again", "click", function () { go("gMatch", o); });
+            on("#done", "click", o.back);
+            setTimeout(function () { var f = $("#fin"); if (f) f.scrollIntoView({ behavior: "smooth" }); }, 100);
+          }
+        } else {
+          lock = true;
+          setTimeout(function () { a.classList.remove("flip"); d.classList.remove("flip"); lock = false; }, 850);
+        }
+      });
+    });
   };
 
   // ----- streak surprises and sticker book -----

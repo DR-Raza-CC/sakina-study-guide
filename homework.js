@@ -18,6 +18,64 @@ window.SCREEN_TIME_OFF = ["2026-12-02"];
 
 window.HOMEWORK = [
   {
+    id: "hw-2026-12-07",
+    due: "2026-12-07",
+    title: "Responsibility week",
+    skills: ["estimate"],
+    missions: [
+      {
+        id: "spell", type: "spelling", emoji: "✏️", colour: "teal",
+        title: "Spelling: y → ily words",
+        mark: "ily",
+        sub: "Look, write, check. Then a test!",
+        tip: "When a word ends in y, change the y to i, then add ly: happy → happily, busy → busily, lazy → lazily.",
+        words: [
+          ["happily", "The puppy wagged its tail happily."],
+          ["angrily", "The giant stamped his feet angrily."],
+          ["lazily", "The cat stretched lazily in the sun."],
+          ["easily", "She easily climbed to the top of the climbing frame."],
+          ["cheekily", "My brother cheekily ate the last biscuit."],
+          ["busily", "The bees buzzed busily around the flowers."],
+          ["greedily", "The dog gobbled its dinner greedily."],
+          ["messily", "The toddler ate his spaghetti messily."],
+          ["wearily", "After the long walk, we sat down wearily."],
+          ["clumsily", "I clumsily knocked over my drink."]
+        ],
+        practice: "Listen to each word and spell it.",
+        paper: "Write each word 10 times. Then ask a grown-up to test you."
+      },
+      {
+        id: "estimate", type: "estimate", emoji: "🎯", colour: "sky",
+        title: "Maths: estimate, then add",
+        sub: "Round to the nearest 100, then use columns",
+        sums: [[209, 288], [492, 53], [649, 112], [715, 290], [357, 98], [151, 344]],
+        practice: "Learn to estimate, then try 4 sums with new numbers.",
+        paper: "For each sum: write your estimate, work out the exact answer with the column method, then say if your estimate was good and how you know."
+      },
+      {
+        id: "selfie", type: "selfie", emoji: "🦸‍♀️", colour: "coral",
+        title: "English: me as a story character",
+        sub: "Similes and metaphors",
+        practice: "Play simile or metaphor, then plan your paragraph.",
+        paper: "Write a paragraph describing yourself as a story character: your appearance, personality and talents, with at least 2 similes and 2 metaphors. Challenge: add personification!"
+      },
+      {
+        id: "family", type: "family", emoji: "👨‍👩‍👧", colour: "plum",
+        title: "PHSE: my special family",
+        sub: "Draw your family with kind words",
+        practice: "Sort kind words, then plan words for each person.",
+        paper: "Draw your family. Next to each person, write polite adjectives to describe them."
+      },
+      {
+        id: "diary", type: "diary", emoji: "💪", colour: "sun",
+        title: "Value of the Month: Responsibility",
+        sub: "A job to do every day for 4 or 5 days",
+        practice: "Pick your job, then tick it here every day.",
+        paper: "Make a Responsibility Diary: what your job was, how many days you did it, one challenge, how it helped someone, and what you learned."
+      }
+    ]
+  },
+  {
     id: "hw-2026-11-30",
     due: "2026-11-30",
     title: "Friendship week",

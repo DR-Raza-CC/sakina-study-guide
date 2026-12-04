@@ -1167,8 +1167,12 @@
     });
   };
   function realMission(ctx) { return hwMissions(ctx.hw).find(function (x) { return x.id === ctx.m.id; }) || ctx.m; }
-  function paperDetail(m) {
-    var h = "";
+  function paperDetail(m, ms) {
+    var h = ""; ms = ms || {};
+    if (m.type === "estimate") h += '<div class="papersums">' + m.sums.map(function (x, i) { return "<span><small>" + (i + 1) + ".</small> " + x[0] + " + " + x[1] + "</span>"; }).join("") + '</div><p class="muted">For each: estimate first, then column method, then "Was it a good estimate? How do you know?"</p>';
+    if (m.type === "selfie" && ms.plan) h += '<div class="card plancard"><b>My plan</b><br>👀 ' + esc(ms.plan.look) + "<br>😊 " + esc(ms.plan.personality) + "<br>⭐ " + esc(ms.plan.talents) + "<br>🦋 " + esc(ms.plan.sim1) + " · " + esc(ms.plan.sim2) + "<br>🎁 " + esc(ms.plan.met1) + " · " + esc(ms.plan.met2) + "</div>";
+    if (m.type === "family" && ms.family) h += '<div class="card plancard"><b>My family plan</b>' + ms.family.map(function (f) { return "<br>" + esc(f.who) + ": " + f.words.join(", "); }).join("") + "</div>";
+    if (m.type === "diary") h += '<div class="card plancard"><b>Write in your diary:</b><br>1. What my responsibility was' + (ms.resp ? " (" + esc(ms.resp) + ")" : "") + "<br>2. How many days I did it" + (ms.log ? " (" + Object.keys(ms.log).length + " so far)" : "") + "<br>3. One challenge I faced<br>4. How it helped someone else<br>5. What I learned about being responsible</div>";
     if (m.type === "spelling") h += '<div class="chips paperwords">' + m.words.map(function (w) { return '<span class="chip">' + esc(w[0]) + "</span>"; }).join("") + "</div>";
     if (m.type === "colsub" || m.type === "coladd") h += '<div class="papersums">' + m.sums.map(function (x, i) { return "<span><small>" + (i + 1) + ".</small> " + x[0] + (m.type === "coladd" ? " + " : " − ") + x[1] + " =</span>"; }).join("") + "</div>";
     if (m.type === "handwriting") h += m.ownSentences ? '<p class="muted" style="margin-bottom:4px">Use these words:</p><div class="chips paperwords">' + m.words.map(function (w) { return '<span class="chip">' + esc(w) + "</span>"; }).join("") + "</div>" : '<p class="paperpara">' + esc(m.paragraph) + "</p>";
@@ -1192,10 +1196,10 @@
       '<p class="center muted" style="margin:-6px 0 12px">About 15 minutes · 2 steps</p>' +
       '<div class="stepcard s1 ' + (ms.done ? "done" : "") + '"><div class="sh"><span class="sn">1</span><div><b>📱 Practise here</b><small>about 5 minutes</small></div>' + (ms.done ? '<span class="sok">✓ Done</span>' : "") + "</div>" +
       "<p>" + esc(m.practice || m.sub) + "</p>" +
-      '<button class="btn block ' + (ms.done ? "ghost" : "") + '" id="prac">' + (ms.done ? "Practise again ↻" : "Start practising ▶") + "</button></div>" +
+      '<button class="btn block ' + (ms.done ? "ghost" : "") + '" id="prac">' + (m.type === "diary" ? (ms.log && ms.log[today()] ? "Open my diary 📖" : "Tick today in my diary ✓") : ms.done ? "Practise again ↻" : "Start practising ▶") + "</button></div>" +
       '<div class="stepdown">⬇️</div>' +
       '<div class="stepcard s2 ' + (ms.paper ? "done" : "") + '"><div class="sh"><span class="sn">2</span><div><b>✏️ Now do it on paper</b><small>about 10 minutes · in your homework book</small></div>' + (ms.paper ? '<span class="sok">✓ Done</span>' : "") + "</div>" +
-      "<p><b>" + esc(m.paper || "Do this part of your homework in your book.") + "</b></p>" + paperDetail(m) +
+      "<p><b>" + esc(m.paper || "Do this part of your homework in your book.") + "</b></p>" + paperDetail(m, ms) +
       '<p class="muted">When you have finished, show a grown-up.</p>' +
       (ms.paper ? '<button class="btn block ghost" id="unpaper">Oops, not finished yet</button>'
         : (!ms.done ? '<p class="nudge">Tip: do step 1 first, so you are ready!</p>' : "") + '<button class="btn block sun" id="paper">I\'ve done it on paper ✓</button>') +
@@ -1949,6 +1953,242 @@
       missionDone(ctx, "<h2>What a description!</h2><p class='mysent'>" + esc(text) + "</p>" + (r.caps ? "" : "<p class='muted'>Tip: check every sentence starts with a capital letter when you copy it.</p>"));
     });
     refresh();
+  };
+
+  // ----- estimate then column add (7 Dec) -----
+  function r100(n) { return Math.round(n / 100) * 100; }
+  function estOk(a, b, v) { return v === r100(a) + r100(b) || v === Math.round(a / 10) * 10 + Math.round(b / 10) * 10; }
+  VIEWS.hw_estimate = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id);
+    $app.innerHTML = mTop(ctx, "Practise") +
+      '<div class="card"><h3>🎯 Step 1: Estimate</h3><p>Round each number to the <b>nearest 100</b>, then add.</p>' +
+      '<p class="big2" style="text-align:center">194 + 307</p><p style="text-align:center">194 is close to <b>200</b>. 307 is close to <b>300</b>.<br>Estimate: 200 + 300 = <b>500</b></p>' +
+      '<div class="tipbox">💡 Look at the <b>tens</b>: 50 or more, round <b>up</b>. Less than 50, round <b>down</b>. 194 → 200 (90 is 50 or more). 307 → 300 (0 is less than 50).</div></div>' +
+      '<div class="card"><h3>🏰 Step 2: Column method</h3>' + colAddGrid(194, 307, true) + colAddWhy(194, 307) + "</div>" +
+      '<div class="card"><h3>🤔 Step 3: Was it a good estimate?</h3><p>Estimate <b>500</b>, answer <b>501</b>. Only 1 away, so yes! A good estimate is <b>close</b> to the real answer.</p></div>' +
+      '<button class="btn block" id="go">Try 4 with new numbers ▶' + (ms.best != null ? " (best " + ms.best + "/8)" : "") + "</button>";
+    backToHub(ctx);
+    on("#go", "click", function () {
+      var qs = [];
+      while (qs.length < 4) { var a = rand(112, 689), b = rand(108, 299); if (a % 100 !== 50 && b % 100 !== 50 && a + b < 1000) qs.push([a, b]); }
+      go("estQ", { ctx: ctx, qs: qs, i: 0, step: 0, score: 0, est: 0 });
+    });
+  };
+  VIEWS.estQ = function (o) {
+    var ctx = o.ctx, a = o.qs[o.i][0], b = o.qs[o.i][1];
+    $app.innerHTML = mTop(ctx, "Sum " + (o.i + 1) + " of 4 · " + (o.step ? "Exact answer" : "Estimate")) +
+      '<div class="progressbar"><div style="width:' + ((o.i * 2 + o.step) / 8 * 100) + '%"></div></div>' +
+      '<div class="card center">' + (o.step === 0 ? "<h2>" + a + " + " + b + '</h2><p class="muted">Round each number to the nearest 100. What is your estimate?</p>' :
+        '<p class="muted">Your estimate: <b>' + o.est + "</b>. Now use the column method:</p>" + colAddGrid(a, b, false)) +
+      '<input id="ans" class="spellinput" style="max-width:200px" inputmode="numeric" autocomplete="off" placeholder="?"><div style="height:12px"></div><button class="btn block" id="ok">Check ✓</button><div id="fb"></div></div>';
+    wireBack(function () { go("hw_estimate", ctx); });
+    focusSoon("#ans");
+    var check = function () {
+      var v = +$("#ans").value.trim(); if (!$("#ans").value.trim()) return;
+      $("#ans").disabled = true; $("#ok").remove();
+      var ok, html;
+      if (o.step === 0) {
+        ok = estOk(a, b, v); o.est = ok ? v : r100(a) + r100(b);
+        html = (ok ? "Great estimate! ⭐ " : "Not quite. ") + a + " → <b>" + r100(a) + "</b>, " + b + " → <b>" + r100(b) + "</b>. Estimate: <b>" + (r100(a) + r100(b)) + "</b>";
+      } else {
+        ok = v === a + b; var diff = Math.abs(a + b - o.est);
+        html = (ok ? "Yes! ⭐ " : "Not quite. ") + a + " + " + b + " = <b>" + (a + b) + "</b>" + (ok ? "" : colAddGrid(a, b, true) + colAddWhy(a, b)) +
+          "<br>🤔 Estimate " + o.est + ", answer " + (a + b) + ": only <b>" + diff + "</b> away. " + (diff <= 60 ? "A good estimate! 👍" : "Quite close!");
+      }
+      if (ok) o.score++;
+      $("#fb").innerHTML = '<div class="feedback ' + (ok ? "good" : "bad") + '" style="text-align:left">' + html + "</div>" +
+        '<button class="btn block" id="next">' + (o.i === 3 && o.step === 1 ? "See my score" : "Next →") + "</button>";
+      on("#next", "click", function () {
+        if (o.step === 0) { o.step = 1; return go("estQ", o); }
+        if (o.i < 3) { o.i++; o.step = 0; return go("estQ", o); }
+        var ms = mState(ctx.hw.id, ctx.m.id);
+        finishMission(ctx, { score: o.score, total: 8, best: Math.max(ms.best || 0, o.score) }, o.score);
+        missionDone(ctx, '<div class="score">' + o.score + " / 8</div><p>" + (o.score >= 6 ? "Super estimating! 🎯" : "Good try! Round first, then check with the column method.") + "</p>");
+      });
+    };
+    on("#ok", "click", check);
+    on("#ans", "keydown", function (e) { if (e.key === "Enter") check(); });
+  };
+
+  // ----- me as a story character: similes and metaphors (7 Dec) -----
+  var FIGQ = [
+    ["My hair bounces like a spring.", "simile"], ["I am as busy as a bee.", "simile"], ["I can run like the wind.", "simile"],
+    ["My laugh is as loud as thunder.", "simile"], ["I am as brave as a lion.", "simile"], ["My eyes sparkle like stars.", "simile"],
+    ["My imagination is a treasure chest full of ideas.", "metaphor"], ["My determination is a mountain.", "metaphor"], ["My smile is sunshine.", "metaphor"],
+    ["My brain is a busy library.", "metaphor"], ["My heart is a warm blanket.", "metaphor"], ["I am a whirlwind in the playground.", "metaphor"],
+    ["My pencil danced across the page.", "personification"], ["The sun smiled down at me.", "personification"], ["My alarm clock shouted at me to wake up.", "personification"]
+  ];
+  var FIG = {
+    simile: { e: "🦋", name: "Simile", what: "Compares using <b>like</b> or <b>as</b>.", eg: "My hair bounces <b>like a spring</b>." },
+    metaphor: { e: "🎁", name: "Metaphor", what: "Says something <b>is</b> something else.", eg: "My imagination <b>is a treasure chest</b>." },
+    personification: { e: "🗣️", name: "Personification", what: "Gives a thing human actions. (Challenge!)", eg: "My pencil <b>danced</b> across the page." }
+  };
+  VIEWS.hw_selfie = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id);
+    $app.innerHTML = mTop(ctx, "Practise") +
+      '<div class="card"><p>Imagine <b>you</b> are a character in a story. Writers use these to make descriptions exciting:</p>' +
+      Object.keys(FIG).map(function (k) { var f = FIG[k]; return '<div class="featcard feat-' + (k === "simile" ? "simile" : k === "metaphor" ? "noun" : "time") + '-bg"><div class="ft">' + f.e + " " + f.name + '</div><div class="fw">' + f.what + '</div><div class="fe">e.g. ' + f.eg + "</div></div>"; }).join("") + "</div>" +
+      '<button class="mission small' + (ms.game ? " done" : "") + '" id="s1" style="--mc:#ff7a59;--mb:#ffe1d8"><div class="memoji">🎯</div><div style="flex:1"><div class="t">1. Simile or metaphor?</div><div class="s">' + (ms.game ? "Score " + ms.game + "/8 ✓" : "8 quick questions") + "</div></div></button>" +
+      '<button class="mission small' + (ms.done ? " done" : "") + '" id="s2" style="--mc:#ff7a59;--mb:#ffe1d8"><div class="memoji">📝</div><div style="flex:1"><div class="t">2. Plan my paragraph</div><div class="s">' + (ms.done ? "Plan saved ✓" : "Ideas for appearance, personality, talents") + "</div></div></button>";
+    backToHub(ctx);
+    on("#s1", "click", function () {
+      var qs = shuffle(FIGQ.filter(function (q) { return q[1] === "simile"; })).slice(0, 3).concat(shuffle(FIGQ.filter(function (q) { return q[1] === "metaphor"; })).slice(0, 3), shuffle(FIGQ.filter(function (q) { return q[1] === "personification"; })).slice(0, 2));
+      go("figQ", { ctx: ctx, qs: shuffle(qs), i: 0, score: 0 });
+    });
+    on("#s2", "click", function () { go("selfPlan", { ctx: ctx }); });
+  };
+  VIEWS.figQ = function (o) {
+    var ctx = o.ctx, q = o.qs[o.i];
+    $app.innerHTML = mTop(ctx, "Simile or metaphor? · " + (o.i + 1) + "/8") + '<div class="progressbar"><div style="width:' + o.i / 8 * 100 + '%"></div></div>' +
+      '<div class="card center"><h2 style="margin:8px 0 16px">"' + esc(q[0]) + '"</h2>' +
+      Object.keys(FIG).map(function (k) { return '<button class="choice" data-k="' + k + '">' + FIG[k].e + " " + FIG[k].name + "</button>"; }).join("") + '<div id="fb"></div></div>';
+    wireBack(function () { go("hw_selfie", ctx); });
+    $$(".choice").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var k = b.getAttribute("data-k"), ok = k === q[1]; if (ok) o.score++;
+        $$(".choice").forEach(function (c) { c.disabled = true; if (c.getAttribute("data-k") === q[1]) c.classList.add("right"); else if (c === b) c.classList.add("wrong"); });
+        $("#fb").innerHTML = '<div class="feedback ' + (ok ? "good" : "bad") + '">' + (ok ? "Yes! ⭐ " : "") + "It's a <b>" + FIG[q[1]].name.toLowerCase() + "</b>. " + FIG[q[1]].what + "</div>" +
+          '<button class="btn block coral" id="next">' + (o.i < 7 ? "Next →" : "Done") + "</button>";
+        on("#next", "click", function () {
+          if (o.i < 7) { o.i++; return go("figQ", o); }
+          var ms = mState(ctx.hw.id, ctx.m.id); ms.game = Math.max(ms.game || 0, o.score); save(true);
+          toast(o.score + " / 8! Now plan your paragraph ⭐"); go("hw_selfie", ctx);
+        });
+      });
+    });
+  };
+  var SELF_IDEAS = {
+    look: ["long dark hair", "curly hair", "a gap-toothed grin", "sparkly brown eyes", "rosy cheeks", "a big smile"],
+    personality: ["cheerful", "kind", "funny", "curious", "chatty", "brave", "helpful", "creative"],
+    talents: ["reading", "drawing", "dancing", "riding my bike", "baking", "singing", "maths puzzles", "playing with friends"],
+    simile: ["as busy as a bee", "as quick as a cheetah", "like a bouncing spring", "as bright as the sun", "as quiet as a mouse", "like a whirlwind"],
+    metaphor: ["My imagination is a treasure chest.", "My laugh is a burst of sunshine.", "My brain is a busy library.", "My kindness is a warm blanket.", "I am a shooting star on sports day."]
+  };
+  VIEWS.selfPlan = function (o) {
+    var ctx = o.ctx, ms = mState(ctx.hw.id, ctx.m.id), p = o.plan || ms.plan || {};
+    o.plan = p;
+    var rows = [["look", "👀 What I look like"], ["personality", "😊 My personality"], ["talents", "⭐ My talents and interests"], ["sim1", "🦋 Simile 1 (like / as)"], ["sim2", "🦋 Simile 2"], ["met1", "🎁 Metaphor 1 (is / am)"], ["met2", "🎁 Metaphor 2"]];
+    var src = { look: "look", personality: "personality", talents: "talents", sim1: "simile", sim2: "simile", met1: "metaphor", met2: "metaphor" };
+    $app.innerHTML = mTop(ctx, "Plan my paragraph") + '<p class="muted center">Tap an idea or type your own. You\'ll copy this onto paper.</p>' +
+      rows.map(function (r) {
+        return '<div class="card"><label style="margin-top:0">' + r[1] + '</label><input class="pin2" data-k="' + r[0] + '" value="' + esc(p[r[0]] || "") + '" maxlength="80">' +
+          '<div class="chips" style="margin-top:6px">' + SELF_IDEAS[src[r[0]]].map(function (t) { return '<button class="chip idea" data-k="' + r[0] + '">' + esc(t) + "</button>"; }).join("") + "</div></div>";
+      }).join("") + '<div id="fb"></div><button class="btn block coral" id="save">Save my plan ✓</button>';
+    wireBack(function () { go("hw_selfie", ctx); });
+    $$(".pin2").forEach(function (i) { i.addEventListener("input", function () { p[i.getAttribute("data-k")] = i.value; }); });
+    $$(".chip.idea").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var k = b.getAttribute("data-k"), inp = $('.pin2[data-k="' + k + '"]'), t = b.textContent;
+        var multi = k === "look" || k === "personality" || k === "talents";
+        inp.value = multi && inp.value.trim() ? inp.value.trim() + ", " + t : t; p[k] = inp.value;
+      });
+    });
+    on("#save", "click", function () {
+      var miss = rows.filter(function (r) { return !(p[r[0]] || "").trim(); });
+      if (miss.length) { $("#fb").innerHTML = '<div class="feedback bad">Fill in: ' + miss.map(function (r) { return r[1]; }).join(", ") + "</div>"; return; }
+      finishMission(ctx, { plan: p }, 5);
+      missionDone(ctx, "<h2>Brilliant plan!</h2><p>Now write your paragraph on paper. Start like this:</p><p class='mysent'>I am a " + esc((p.personality || "").split(",")[0]) + " character with " + esc((p.look || "").split(",")[0]) + "…</p>");
+    });
+  };
+
+  // ----- my family with polite adjectives (7 Dec) -----
+  var KINDWORDS = ["kind", "caring", "funny", "helpful", "generous", "patient", "gentle", "cheerful", "brave", "clever", "loving", "thoughtful", "friendly", "hard-working", "creative", "calm"];
+  var UNKIND = ["grumpy", "bossy", "lazy", "rude", "greedy", "messy", "moany", "noisy"];
+  VIEWS.hw_family = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id);
+    $app.innerHTML = mTop(ctx, "Practise") +
+      '<div class="card"><p>Every family is different, and that\'s what makes us special! 💛</p><p>A <b>polite adjective</b> is a kind describing word, like <b>caring</b>, <b>funny</b> or <b>helpful</b>.</p></div>' +
+      '<button class="mission small' + (ms.game ? " done" : "") + '" id="s1" style="--mc:#7b5ea7;--mb:#ebe3f6"><div class="memoji">😊</div><div style="flex:1"><div class="t">1. Kind word or not?</div><div class="s">' + (ms.game ? "Score " + ms.game + "/10 ✓" : "Sort 10 describing words") + "</div></div></button>" +
+      '<button class="mission small' + (ms.done ? " done" : "") + '" id="s2" style="--mc:#7b5ea7;--mb:#ebe3f6"><div class="memoji">👨‍👩‍👧</div><div style="flex:1"><div class="t">2. Plan my family picture</div><div class="s">' + (ms.done ? "Saved ✓" : "Pick kind words for each person") + "</div></div></button>";
+    backToHub(ctx);
+    on("#s1", "click", function () {
+      var cards = shuffle(shuffle(KINDWORDS).slice(0, 6).map(function (w) { return [w, true]; }).concat(shuffle(UNKIND).slice(0, 4).map(function (w) { return [w, false]; })));
+      go("kindQ", { ctx: ctx, cards: cards, i: 0, score: 0 });
+    });
+    on("#s2", "click", function () { go("famPlan", { ctx: ctx }); });
+  };
+  VIEWS.kindQ = function (o) {
+    var ctx = o.ctx, c = o.cards[o.i];
+    $app.innerHTML = mTop(ctx, "Kind word or not? · " + (o.i + 1) + "/10") + '<div class="progressbar"><div style="width:' + o.i * 10 + '%"></div></div>' +
+      '<div class="card center"><h2 style="font-size:38px;margin:10px 0 18px">' + esc(c[0]) + '</h2><div class="row"><button class="btn lg" style="flex:1" data-a="1">😊 Kind word</button><button class="btn ghost lg" style="flex:1" data-a="0">😬 Not kind</button></div><div id="fb"></div></div>';
+    wireBack(function () { go("hw_family", ctx); });
+    $$("[data-a]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var ok = (b.getAttribute("data-a") === "1") === c[1]; if (ok) o.score++;
+        $$("[data-a]").forEach(function (x) { x.disabled = true; });
+        $("#fb").innerHTML = '<div class="feedback ' + (ok ? "good" : "bad") + '">' + (c[1] ? "<b>" + esc(c[0]) + "</b> is a kind, polite word. 😊" : "<b>" + esc(c[0]) + "</b> isn't very polite. Try a kind word instead! 😬") + "</div>" +
+          '<button class="btn block plum" id="next">' + (o.i < 9 ? "Next →" : "Done") + "</button>";
+        on("#next", "click", function () {
+          if (o.i < 9) { o.i++; return go("kindQ", o); }
+          var ms = mState(ctx.hw.id, ctx.m.id); ms.game = Math.max(ms.game || 0, o.score); save(true);
+          toast(o.score + " / 10! Now plan your family picture ⭐"); go("hw_family", ctx);
+        });
+      });
+    });
+  };
+  VIEWS.famPlan = function (o) {
+    var ctx = o.ctx, ms = mState(ctx.hw.id, ctx.m.id);
+    o.list = o.list || (ms.family ? JSON.parse(JSON.stringify(ms.family)) : [{ who: "Me", words: [] }]);
+    var L = o.list;
+    $app.innerHTML = mTop(ctx, "Plan my family picture") + '<p class="muted center">Add each person, then tap 2 or 3 kind words for them.</p>' +
+      L.map(function (m, i) {
+        return '<div class="card"><div class="row" style="align-items:center"><input class="famwho" data-i="' + i + '" value="' + esc(m.who) + '" placeholder="e.g. Mum, Baba, my brother" maxlength="30" style="flex:1">' + (i ? '<button class="iconbtn" data-del="' + i + '" aria-label="Remove">✕</button>' : "") + "</div>" +
+          '<div class="chips" style="margin-top:8px">' + KINDWORDS.map(function (w) { return '<button class="chip idea pickchip' + (m.words.indexOf(w) >= 0 ? " on" : "") + '" data-i="' + i + '" data-w="' + w + '">' + w + "</button>"; }).join("") + "</div></div>";
+      }).join("") +
+      '<button class="btn block ghost" id="add">+ Add a person</button><div style="height:10px"></div><div id="fb"></div><button class="btn block plum" id="save">Save my plan ✓</button>';
+    wireBack(function () { go("hw_family", ctx); });
+    var redraw = function () { var y = window.scrollY; go("famPlan", o); window.scrollTo(0, y); };
+    $$(".famwho").forEach(function (inp) { inp.addEventListener("input", function () { L[+inp.getAttribute("data-i")].who = inp.value; }); });
+    $$("[data-w]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var m = L[+b.getAttribute("data-i")], w = b.getAttribute("data-w"), k = m.words.indexOf(w);
+        if (k >= 0) m.words.splice(k, 1); else { m.words.push(w); if (m.words.length > 3) m.words.shift(); }
+        redraw();
+      });
+    });
+    $$("[data-del]").forEach(function (b) { b.addEventListener("click", function () { L.splice(+b.getAttribute("data-del"), 1); redraw(); }); });
+    on("#add", "click", function () { L.push({ who: "", words: [] }); redraw(); });
+    on("#save", "click", function () {
+      var good = L.filter(function (m) { return m.who.trim() && m.words.length; });
+      if (good.length < 2) { $("#fb").innerHTML = '<div class="feedback bad">Add at least 2 people, each with a kind word.</div>'; return; }
+      finishMission(ctx, { family: good }, 5);
+      missionDone(ctx, "<h2>What a lovely family!</h2>" + good.map(function (m) { return "<p><b>" + esc(m.who) + "</b>: " + m.words.join(", ") + "</p>"; }).join("") + "<p class='muted'>Now draw them on paper and write these words next to each person.</p>");
+    });
+  };
+
+  // ----- responsibility diary over 4-5 days (7 Dec) -----
+  var RESP = ["Feeding a pet 🐱", "Tidying my room 🧸", "Helping set the table 🍽️", "Watering the plants 🪴", "Packing my school bag 🎒", "Making my bed 🛏️"];
+  VIEWS.hw_diary = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id), log = ms.log || {}, days = Object.keys(log).sort(), t = today();
+    if (!ms.resp) {
+      $app.innerHTML = mTop(ctx, "Pick my responsibility") +
+        '<div class="card"><p>Being <b>responsible</b> means doing a job you\'ve promised to do, even when nobody reminds you! 💪</p><p>Choose <b>one</b> job to do every day for 4 or 5 days:</p>' +
+        '<div class="chips">' + RESP.map(function (r) { return '<button class="chip idea" data-r="' + esc(r) + '">' + esc(r) + "</button>"; }).join("") + "</div>" +
+        '<label>Or type your own</label><input id="own" maxlength="40" placeholder="e.g. Feeding the fish"><div style="height:10px"></div><button class="btn block" id="ok">This is my job ✓</button></div>';
+      backToHub(ctx);
+      var choice = "";
+      $$("[data-r]").forEach(function (b) { b.addEventListener("click", function () { choice = b.getAttribute("data-r"); $$("[data-r]").forEach(function (x) { x.classList.toggle("on", x === b); }); $("#own").value = ""; }); });
+      on("#ok", "click", function () { var v = $("#own").value.trim() || choice; if (!v) return toast("Choose a job first"); ms.resp = v; ms.log = {}; save(true); go("hw_diary", ctx); });
+      return;
+    }
+    $app.innerHTML = mTop(ctx, "My responsibility diary") +
+      '<div class="card center"><div style="font-size:40px">💪</div><h2 style="margin:4px 0">' + esc(ms.resp) + '</h2><p class="muted">Do it every day and tick it here. Aim for 4 or 5 days!</p>' +
+      '<div class="diarydots">' + [0, 1, 2, 3, 4].map(function (i) { var d = days[i]; return '<div class="dd' + (d ? " on" : "") + '"><span>' + (d ? "✓" : i + 1) + "</span><small>" + (d ? niceDate(d).split(" ")[0] : "Day " + (i + 1)) + "</small></div>"; }).join("") + "</div></div>" +
+      (log[t] ? '<div class="card"><p>✓ <b>Done today!</b> ' + esc(log[t].note || "") + "</p></div>" :
+        '<div class="card"><h3>Did you do it today?</h3><label>How did it go? Was anything tricky? (optional)</label><input id="note" maxlength="100" placeholder="e.g. I nearly forgot but Mum reminded me"><div style="height:10px"></div><button class="btn block sun" id="tick">Yes, I did it today! ✓</button></div>') +
+      (days.length ? '<div class="card"><h3>📖 My diary so far</h3>' + days.map(function (d, i) { return '<div class="logrow"><b>Day ' + (i + 1) + " · " + niceDate(d) + "</b>" + (log[d].note ? "<br>" + esc(log[d].note) : "") + "</div>"; }).join("") + "</div>" : "") +
+      '<button class="btn block ghost" id="change">Change my job</button>';
+    backToHub(ctx);
+    on("#tick", "click", function () {
+      log[t] = { note: $("#note").value.trim() }; ms.log = log;
+      var n = Object.keys(log).length;
+      if (!ms.done) { finishMission(ctx, {}, 3); } else { S.prog.stars = (S.prog.stars || 0) + 1; save(true); }
+      $app.innerHTML = topbar("Brilliant! 💪", false) + '<div class="card center"><div class="celebrate">💪</div><h2>Day ' + n + " done!</h2><p>" + (n >= 4 ? "You've done 4 days. That's real responsibility! Fill in your diary on paper." : "Come back tomorrow to tick day " + (n + 1) + ".") + "</p>" +
+        '<button class="btn block sun" id="back2">OK</button></div>';
+      speak("Day " + n + " done!", 0.95);
+      on("#back2", "click", function () { go("job", ctx); });
+    });
+    on("#change", "click", function () { if (confirm("Choose a different job? Your ticks will be cleared.")) { ms.resp = ""; ms.log = {}; save(true); go("hw_diary", ctx); } });
   };
 
   // ----- rock hunt mission -----
@@ -3940,6 +4180,10 @@
     return { q: "<b>" + n + " + ? = 100</b>", answer: 100 - n, explain: "Jump to the next ten, then to 100:", worked: to100Explain(n) };
   } };
 
+  SKILLS.estimate = { name: "Estimating", gen: function () {
+    var a, b; do { a = rand(112, 689); b = rand(108, 299); } while (a % 100 === 50 || b % 100 === 50 || a + b > 999);
+    return { q: "Estimate <b>" + a + " + " + b + "</b> (round each to the nearest 100)", answer: r100(a) + r100(b), explain: "Round to the nearest 100:", worked: "<p>" + a + " → " + r100(a) + ", " + b + " → " + r100(b) + ". " + r100(a) + " + " + r100(b) + " = <b>" + (r100(a) + r100(b)) + "</b> (exact: " + (a + b) + ")</p>" };
+  } };
   // ----- parent view of homework -----
   function parentHomework(p) {
     var hws = (window.HOMEWORK || []).filter(function (hw) { return !hw.done && daysUntil(hw.due) >= -21; });
@@ -3953,6 +4197,10 @@
         if (m.type === "compass") detail = (ms.quiz != null ? "Quiz " + ms.quiz + "/8. " : "") + (ms.answers ? HUNT.map(function (c) { return c + ": " + (ms.answers[c] || "—"); }).join(", ") : "");
         if (m.type === "coladd") detail = Object.keys(ms.solved || {}).length + "/" + m.sums.length + " sums";
         if (m.type === "describe" && ms.paragraph) detail = "“" + esc(ms.paragraph) + "”";
+        if (m.type === "estimate" && ms.total) detail = "Estimating practice " + ms.score + "/" + ms.total;
+        if (m.type === "selfie" && ms.plan) detail = "Plan: " + esc([ms.plan.look, ms.plan.personality, ms.plan.talents, ms.plan.sim1, ms.plan.sim2, ms.plan.met1, ms.plan.met2].join(" · "));
+        if (m.type === "family" && ms.family) detail = ms.family.map(function (f) { return esc(f.who) + ": " + f.words.join(", "); }).join(" · ");
+        if (m.type === "diary" && ms.resp) detail = esc(ms.resp) + " · " + Object.keys(ms.log || {}).length + " days" + Object.keys(ms.log || {}).sort().map(function (d) { return ms.log[d].note ? "<br>" + niceDate(d) + ": " + esc(ms.log[d].note) : ""; }).join("");
         if (m.type === "rocks") detail = (ms.sorted != null ? "Rock or not " + ms.sorted + "/10. " : "") + (ms.quiz != null ? "Families quiz " + ms.quiz + "/6. " : "") +
           (ms.list || []).map(function (r) { return esc(r.thing) + " – " + esc(r.rock); }).join(", ");
         if (m.type === "rights") detail = (ms.people || []).map(function (x) { return esc(x.who) + ": the right " + esc(RIGHTS[x.right][1]) + (x.why ? " (" + esc(x.why) + ")" : ""); }).join("<br>");

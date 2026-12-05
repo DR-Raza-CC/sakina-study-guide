@@ -462,6 +462,7 @@
     on("#stk", "click", function () { go("stickers", { back: function () { go("home"); } }); });
     $$("[data-hw]").forEach(function (b) { b.addEventListener("click", function () { go("hwHub", b.getAttribute("data-hw")); }); });
     $$("[data-done]").forEach(function (b) { b.addEventListener("click", function () { go("hwHub", b.getAttribute("data-done")); }); });
+    $app.insertAdjacentHTML("beforeend", '<p class="appver">Sakina Study Guide · v' + esc(window.APP_VERSION || "") + "</p>");
     if (opts.weekly) setTimeout(function () { var w = $("#weekly"); if (w) w.scrollIntoView({ behavior: "smooth" }); }, 80);
   };
   function greeting() {
@@ -1000,6 +1001,9 @@
           (doneToday ? '<span class="badge">✓ Today</span>' : '<span class="badge" style="background:#fff1c7;color:#8a6a00">Not yet</span>') + "</button>";
       }).join("") +
       '<div class="card"><h3>Family</h3><div class="row wrap"><button class="btn small" id="addc">➕ Add a child</button><button class="btn small ghost" id="ppin">Change parent PIN</button></div></div>';
+    var rel = window.APP_RELEASES || [];
+    $app.insertAdjacentHTML("beforeend", '<div class="card"><h3>App version ' + esc(window.APP_VERSION || "") + '</h3>' +
+      rel.slice(0, 5).map(function (r) { return '<div class="logrow"><b>v' + esc(r[0]) + "</b> · " + niceDate(r[1]) + '<br><small class="muted">' + esc(r[2]) + "</small></div>"; }).join("") + "</div>");
     on("#out", "click", function () { signOut(); });
     $$(".tile[data-id]").forEach(function (b) { b.addEventListener("click", function () { go("parentChild", b.getAttribute("data-id")); }); });
     on("#addc", "click", function () {

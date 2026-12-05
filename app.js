@@ -246,6 +246,10 @@
     if (S.ttKey) { document.removeEventListener("keydown", S.ttKey); S.ttKey = null; }
     var gate = screenGate(view);
     if (gate) { S.view = gate; return VIEWS[gate]({ view: view, arg: arg }); }
+    if (S.role === "child" && S.prog) {
+      earnCheck();
+      if (GAME_VIEWS[view] && playLeft() <= 0) { S.view = "arcade"; return VIEWS.arcade(arg && arg.pet ? { pet: arg.pet, name: arg.name } : {}); }
+    }
     S.view = view; VIEWS[view](arg);
   }
 
@@ -440,7 +444,7 @@
       }).join("") + "</div>" +
       // 3. collection
       '<h2 class="sec">🐾 My collection</h2>' +
-      '<button class="tile" id="games"><div class="emoji bg-coral">🎮</div><div style="flex:1"><div class="t">Games</div><div class="s">' + (myPets().length ? "Fruit Slice, Bubble Pop, Pet Hop and more" : "Hatch a pet to unlock 5 games!") + "</div></div>" + (myPets().length ? '<span class="badge go">Play!</span>' : '<span class="badge">🔒</span>') + "</button>" +
+      '<button class="tile" id="games"><div class="emoji bg-coral">🎮</div><div style="flex:1"><div class="t">Games</div><div class="s">' + (!myPets().length ? "Hatch a pet to unlock 5 games!" : playLeft() > 0 ? "⏱️ " + fmtSecs(playLeft()) + " of game time to use!" : "Finish a piece of work to earn 5 minutes") + "</div></div>" + (myPets().length && playLeft() > 0 ? '<span class="badge go">Play!</span>' : '<span class="badge">🔒</span>') + "</button>" +
       '<div class="row2"><button class="tile mini" id="album"><div class="emoji bg-plum">🐣</div><div><div class="t">Pet album</div><div class="s">' + myPets().length + " pets</div></div></button>" +
       '<button class="tile mini" id="stk"><div class="emoji bg-sun">📒</div><div><div class="t">Stickers</div><div class="s">' + Object.keys(S.prog.stickers || {}).length + " stickers</div></div></button></div>" +
       // 4. done
@@ -3578,6 +3582,57 @@
     draw(0);
   };
 
+  // ================= Game time: 5 minutes for each piece of work =================
+  var PLAY_SECS = 300, GAME_VIEWS = { gSlice: 1, gBubble: 1, gHop: 1, gMatch: 1, petGame: 1 };
+  function playSources() {
+    var out = [], t = today(), d = S.prog.days[t] || {};
+    (window.HOMEWORK || []).forEach(function (hw) {
+      var st = (S.prog.hw || {})[hw.id] || {};
+      hwMissions(hw).forEach(function (m) { if (onPaper(hw, st[m.id], m.id)) out.push(["hw:" + hw.id + ":" + m.id, m.title]); });
+    });
+    [["spell", "Spellings"], ["tricky", "Tricky words"], ["nums", "Number families"], ["tt", "Times tables"], ["read", "Reading"]].forEach(function (k) {
+      if (d[k[0]] && !(d[k[0]] && d[k[0]].credited)) out.push(["d:" + t + ":" + k[0], k[1]]);
+    });
+    ((S.prog.path || {}).log || []).forEach(function (e, i) { if (e.pass && e.date === t) out.push(["path:" + i, "Maths Island stop"]); });
+    return out;
+  }
+  function playState() {
+    var p = S.prog.play;
+    if (!p) { p = S.prog.play = { bank: 0, log: {} }; playSources().forEach(function (s) { p.log[s[0]] = 1; }); save(); }
+    return p;
+  }
+  function earnCheck() {
+    if (S.role !== "child" || !S.prog) return 0;
+    var p = playState(), got = playSources().filter(function (s) { return !p.log[s[0]]; });
+    if (!got.length) return 0;
+    got.forEach(function (s) { p.log[s[0]] = today(); });
+    p.bank = (p.bank || 0) + PLAY_SECS * got.length;
+    save(true);
+    setTimeout(function () { toast("🎮 +" + 5 * got.length + " minutes of game time for " + got.map(function (s) { return s[1]; }).join(", ") + "!"); }, 300);
+    return got.length;
+  }
+  function playLeft() { return S.prog && S.prog.play ? Math.max(0, S.prog.play.bank || 0) : 0; }
+  setInterval(function () {
+    var badge = document.getElementById("playclock");
+    if (!badge) { badge = document.createElement("div"); badge.id = "playclock"; document.body.appendChild(badge); }
+    var on = S.role === "child" && S.prog && GAME_VIEWS[S.view];
+    badge.style.display = on ? "block" : "none";
+    if (!on || document.visibilityState !== "visible") return;
+    var p = playState(); p.bank = Math.max(0, (p.bank || 0) - 1);
+    badge.textContent = "🎮 " + fmtSecs(p.bank) + " left";
+    badge.className = p.bank <= 60 ? "low" : "";
+    if (p.bank % 15 === 0) save();
+    if (p.bank <= 0) { save(true); go("playOver"); }
+  }, 1000);
+  VIEWS.playOver = function () {
+    $app.innerHTML = topbar("Game time's up! ⏰", false) + '<div class="card center"><div class="celebrate">⏰</div><h2>Game time\'s up!</h2>' +
+      "<p>Brilliant playing! Finish another piece of work to earn <b>5 more minutes</b>:</p>" +
+      '<div class="steps" style="text-align:left"><div>📝 A homework job, done on paper</div><div>✏️ Today\'s spellings</div><div>⚡ Times tables</div><div>📚 Reading for 20 minutes</div><div>🏝️ A Maths Island stop</div><div>🎯 Tricky words or 🔢 number families</div></div>' +
+      '<div style="height:12px"></div><button class="btn block sun" id="hm">Back home</button></div>';
+    speak("Game time's up! Finish another piece of work to earn five more minutes.", 0.95);
+    on("#hm", "click", function () { go("home"); });
+  };
+
   // ================= Games arcade =================
   var GAMES = [
     { id: "slice", emoji: "🍉", name: "Fruit Slice", sub: "Swipe to slice the fruit. Miss the bombs!", colour: "coral" },
@@ -3601,13 +3656,16 @@
       return wireBack(function () { go("home"); });
     }
     var cur = o.pet ? pets.find(function (p) { return p.kind === o.pet && p.name === o.name; }) || pets[0] : pets[0];
+    var left = playLeft();
     $app.innerHTML = topbar("🎮 Games", true) +
+      (left > 0 ? '<div class="card center playbank"><b>🎮 You have ' + fmtSecs(left) + " of game time</b><br><small class=\"muted\">Pick any game. The clock runs while you play.</small></div>" :
+        '<div class="card center playbank locked"><div style="font-size:36px">🔒</div><b>Games are locked</b><p class="muted" style="margin:6px 0 0">Finish a piece of work to earn <b>5 minutes</b>: a homework job on paper, spellings, times tables, reading, a Maths Island stop, tricky words or number families.</p></div>') +
       '<div class="card"><b>Play with:</b><div class="petpick">' + pets.map(function (p, i) {
         return '<button class="pp' + (p === cur ? " on" : "") + '" data-i="' + i + '">' + creatureSvg(petById(p.kind), 48) + "<small>" + esc(p.name) + "</small></button>";
       }).join("") + "</div></div>" +
       GAMES.map(function (g) {
         var b = gameBest(g.id);
-        return '<button class="tile" data-g="' + g.id + '"><div class="emoji bg-' + g.colour + '">' + g.emoji + '</div><div style="flex:1"><div class="t">' + g.name + '</div><div class="s">' + g.sub + "</div></div>" +
+        return '<button class="tile' + (left > 0 ? "" : " lockedtile") + '"' + (left > 0 ? "" : " disabled") + ' data-g="' + g.id + '"><div class="emoji bg-' + g.colour + '">' + g.emoji + '</div><div style="flex:1"><div class="t">' + g.name + '</div><div class="s">' + g.sub + "</div></div>" +
           (b ? '<span class="badge">🏆 ' + b + (g.id === "match" ? " moves" : "") + "</span>" : "") + "</button>";
       }).join("");
     wireBack(function () { go("home"); });

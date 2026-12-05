@@ -550,3 +550,7 @@ h2.sec { font-size: 20px; margin: 22px 4px 10px; }
 .dd span { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #f1e8d8; color: var(--muted); font-weight: 800; }
 .dd.on span { background: var(--good); color: #fff; }
 .appver { text-align: center; color: var(--muted); font-size: 12px; margin: 18px 0 6px; }
+#playclock { display: none; position: fixed; top: 10px; right: 10px; z-index: 50; background: var(--plum); color: #fff; font-weight: 800; border-radius: 999px; padding: 6px 12px; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.15); }
+#playclock.low { background: var(--coral); animation: callme 1.2s infinite; }
+.playbank { border: 3px solid #e2d6f3; } .playbank.locked { background: #f7f3fc; }
+.tile.lockedtile { opacity: .5; cursor: default; }

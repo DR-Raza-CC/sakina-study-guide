@@ -434,14 +434,15 @@
       '<h2 class="sec">📝 Homework</h2>' +
       (todo.length ? homeworkTiles(todo)
         : '<div class="card center alldone"><div style="font-size:40px">🎉</div><b>All your homework is done!</b><p class="muted" style="margin:4px 0 0">Try your weekly practice below.</p></div>') +
-      // 2. weekly
+      // 2. weekly (hidden until every homework job is done on paper)
       '<h2 class="sec" id="weekly">🌟 Weekly practice</h2>' +
+      (homeworkLeft().length ? '<div class="card center weeklylocked"><div style="font-size:36px">🔒</div><b>Weekly practice unlocks when your homework is done</b><p class="muted" style="margin:6px 0 0">Finish all your homework jobs on paper first. Each one earns 5 minutes of games! 🎮</p></div>' :
       '<div class="weeklybox' + (opts.weekly ? " glow" : "") + '">' + weeklyEggHtml() + '<div class="week">' + week + "</div>" +
       weekly.map(function (w) {
         var call = !w[5] ? " call" : "", delay = !w[5] ? ' style="--d:' + (wi++ * 0.6) + 's"' : "";
         return '<button class="tile wk' + call + '" id="' + w[0] + '"' + delay + '><div class="emoji bg-' + w[2] + '">' + w[1] + '</div><div><div class="t">' + w[3] + '</div><div class="s">' + w[4] + "</div></div>" +
           (w[5] ? '<span class="badge">✓ Done</span>' : '<span class="badge go">Go!</span>') + "</button>";
-      }).join("") + "</div>" +
+      }).join("") + "</div>") +
       // 3. collection
       '<h2 class="sec">🐾 My collection</h2>' +
       '<button class="tile" id="games"><div class="emoji bg-coral">🎮</div><div style="flex:1"><div class="t">Games</div><div class="s">' + (!myPets().length ? "Hatch a pet to unlock 5 games!" : playLeft() > 0 ? "⏱️ " + fmtSecs(playLeft()) + " of game time to use!" : "Finish a piece of work to earn 5 minutes") + "</div></div>" + (myPets().length && playLeft() > 0 ? '<span class="badge go">Play!</span>' : '<span class="badge">🔒</span>') + "</button>" +
@@ -1136,6 +1137,8 @@
   }
   function hwComplete(hw) { var n = hwMissions(hw).length; return hw.done || (n > 0 && hwDoneCount(hw, (S.prog.hw || {})[hw.id]) === n && !!(hwState(hw.id).pet || {}).hatched); }
   // Homework still to do (or finished but egg not yet hatched).
+  // Homework weeks that still have jobs not done on paper.
+  function homeworkLeft() { return activeHomework().filter(function (hw) { var n = hwMissions(hw).length; return !hw.done && n > 0 && hwDoneCount(hw, (S.prog.hw || {})[hw.id]) < n; }); }
   function homeworkToDo() { return activeHomework().filter(function (hw) { return !hwComplete(hw); }); }
   function homeworkFinished() { var todo = homeworkToDo(); return (window.HOMEWORK || []).filter(function (hw) { return todo.indexOf(hw) < 0; }).sort(function (a, b) { return a.due < b.due ? 1 : -1; }); }
   function homeworkTiles(list) {
@@ -3590,6 +3593,7 @@
       var st = (S.prog.hw || {})[hw.id] || {};
       hwMissions(hw).forEach(function (m) { if (onPaper(hw, st[m.id], m.id)) out.push(["hw:" + hw.id + ":" + m.id, m.title]); });
     });
+    if (homeworkLeft().length) return out;
     [["spell", "Spellings"], ["tricky", "Tricky words"], ["nums", "Number families"], ["tt", "Times tables"], ["read", "Reading"]].forEach(function (k) {
       if (d[k[0]] && !(d[k[0]] && d[k[0]].credited)) out.push(["d:" + t + ":" + k[0], k[1]]);
     });
@@ -3627,7 +3631,8 @@
   VIEWS.playOver = function () {
     $app.innerHTML = topbar("Game time's up! ⏰", false) + '<div class="card center"><div class="celebrate">⏰</div><h2>Game time\'s up!</h2>' +
       "<p>Brilliant playing! Finish another piece of work to earn <b>5 more minutes</b>:</p>" +
-      '<div class="steps" style="text-align:left"><div>📝 A homework job, done on paper</div><div>✏️ Today\'s spellings</div><div>⚡ Times tables</div><div>📚 Reading for 20 minutes</div><div>🏝️ A Maths Island stop</div><div>🎯 Tricky words or 🔢 number families</div></div>' +
+      (homeworkLeft().length ? '<div class="steps" style="text-align:left"><div>📝 Your next homework job, done on paper</div></div>' :
+      '<div class="steps" style="text-align:left"><div>✏️ Today\'s spellings</div><div>⚡ Times tables</div><div>📚 Reading for 20 minutes</div><div>🏝️ A Maths Island stop</div><div>🎯 Tricky words or 🔢 number families</div></div>') +
       '<div style="height:12px"></div><button class="btn block sun" id="hm">Back home</button></div>';
     speak("Game time's up! Finish another piece of work to earn five more minutes.", 0.95);
     on("#hm", "click", function () { go("home"); });
@@ -3659,7 +3664,7 @@
     var left = playLeft();
     $app.innerHTML = topbar("🎮 Games", true) +
       (left > 0 ? '<div class="card center playbank"><b>🎮 You have ' + fmtSecs(left) + " of game time</b><br><small class=\"muted\">Pick any game. The clock runs while you play.</small></div>" :
-        '<div class="card center playbank locked"><div style="font-size:36px">🔒</div><b>Games are locked</b><p class="muted" style="margin:6px 0 0">Finish a piece of work to earn <b>5 minutes</b>: a homework job on paper, spellings, times tables, reading, a Maths Island stop, tricky words or number families.</p></div>') +
+        '<div class="card center playbank locked"><div style="font-size:36px">🔒</div><b>Games are locked</b><p class="muted" style="margin:6px 0 0">' + (homeworkLeft().length ? "Finish a <b>homework job on paper</b> to earn <b>5 minutes</b>." : "Finish a piece of weekly practice to earn <b>5 minutes</b>: spellings, times tables, reading, a Maths Island stop, tricky words or number families.") + '</p></div>') +
       '<div class="card"><b>Play with:</b><div class="petpick">' + pets.map(function (p, i) {
         return '<button class="pp' + (p === cur ? " on" : "") + '" data-i="' + i + '">' + creatureSvg(petById(p.kind), 48) + "<small>" + esc(p.name) + "</small></button>";
       }).join("") + "</div></div>" +

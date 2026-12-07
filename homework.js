@@ -14,7 +14,7 @@ window.STREAK_CREDIT = {
 };
 
 // Days with no screen-time limit or breaks (YYYY-MM-DD).
-window.SCREEN_TIME_OFF = ["2026-12-02"];
+window.SCREEN_TIME_OFF = ["2026-12-02", "2026-12-07"];
 
 window.HOMEWORK = [
   {

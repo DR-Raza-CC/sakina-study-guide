@@ -1,6 +1,7 @@
 // App version: bump this with every release pushed to GitHub (newest first).
-window.APP_VERSION = "1.15";
+window.APP_VERSION = "1.16";
 window.APP_RELEASES = [
+  ["1.16", "2026-12-07", "Screen timer and breaks off for Mon 7 Dec"],
   ["1.15", "2026-12-05", "Games locked: 5 minutes of game time for each piece of work finished"],
   ["1.14", "2026-12-05", "Version number on the home screen and parent area"],
   ["1.13", "2026-12-04", "7 Dec Responsibility week homework"],

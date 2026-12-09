@@ -244,12 +244,15 @@
   function go(view, arg) {
     scrollTop(); if ("speechSynthesis" in window) speechSynthesis.cancel();
     if (S.ttKey) { document.removeEventListener("keydown", S.ttKey); S.ttKey = null; }
-    var gate = screenGate(view);
-    if (gate) { S.view = gate; return VIEWS[gate]({ view: view, arg: arg }); }
     if (S.role === "child" && S.prog) {
       earnCheck();
-      if (GAME_VIEWS[view] && playLeft() <= 0) { S.view = "arcade"; return VIEWS.arcade(arg && arg.pet ? { pet: arg.pet, name: arg.name } : {}); }
+      // Weekly practice can't be opened until every homework job is done on paper.
+      if (WEEKLY_VIEWS[view] && homeworkLeft().length) { toast("🔒 Finish your homework first!"); S.view = "home"; return VIEWS.home(); }
+      // Games are hidden until she has earned game time.
+      if ((GAME_VIEWS[view] || view === "arcade") && playLeft() <= 0) { toast("🎮 Finish a piece of work to earn 5 minutes of games"); S.view = "home"; return VIEWS.home(); }
     }
+    var gate = screenGate(view);
+    if (gate) { S.view = gate; return VIEWS[gate]({ view: view, arg: arg }); }
     S.view = view; VIEWS[view](arg);
   }
 
@@ -426,7 +429,6 @@
     var wi = 0;
     $app.innerHTML =
       '<div class="hello"><div class="avatar">🦊</div><div><h1>Hi ' + esc(S.child.name) + '!</h1><div class="muted">' + greeting() + '</div></div><div class="spacer"></div><button class="iconbtn" id="out" aria-label="Sign out">⏻</button></div>' +
-      screenMeter() +
       '<div class="stats"><div class="stat"><div class="big">🔥 ' + st + '</div><div class="lbl">day streak' + (S.prog.best > st ? " · best " + S.prog.best : "") + '</div></div>' +
       '<div class="stat"><div class="big">⭐ ' + (S.prog.stars || 0) + '</div><div class="lbl">stars</div></div></div>' +
       ((S.prog.pendingGifts || []).length ? '<button class="btn block gift call" id="gpack">🎁 You have ' + S.prog.pendingGifts.length + " streak surprise" + (S.prog.pendingGifts.length > 1 ? "s" : "") + " to open!</button>" : "") +
@@ -445,7 +447,7 @@
       }).join("") + "</div>") +
       // 3. collection
       '<h2 class="sec">🐾 My collection</h2>' +
-      '<button class="tile" id="games"><div class="emoji bg-coral">🎮</div><div style="flex:1"><div class="t">Games</div><div class="s">' + (!myPets().length ? "Hatch a pet to unlock 5 games!" : playLeft() > 0 ? "⏱️ " + fmtSecs(playLeft()) + " of game time to use!" : "Finish a piece of work to earn 5 minutes") + "</div></div>" + (myPets().length && playLeft() > 0 ? '<span class="badge go">Play!</span>' : '<span class="badge">🔒</span>') + "</button>" +
+      (myPets().length && playLeft() > 0 ? '<button class="tile call" id="games"><div class="emoji bg-coral">🎮</div><div style="flex:1"><div class="t">Games</div><div class="s">⏱️ ' + fmtSecs(playLeft()) + ' of game time to use!</div></div><span class="badge go">Play!</span></button>' : "") +
       '<div class="row2"><button class="tile mini" id="album"><div class="emoji bg-plum">🐣</div><div><div class="t">Pet album</div><div class="s">' + myPets().length + " pets</div></div></button>" +
       '<button class="tile mini" id="stk"><div class="emoji bg-sun">📒</div><div><div class="t">Stickers</div><div class="s">' + Object.keys(S.prog.stickers || {}).length + " stickers</div></div></button></div>" +
       // 4. done
@@ -1072,9 +1074,8 @@
       }).filter(function (x) { return x.word; });
       put({ school: list }, "School spellings saved");
     });
-    var allSet = function () { return { newPerDay: +$("#npd").value, testLen: +$("#tl").value, startWeek: $("#sw").value, screenLimit: +$("#slim").value, breakEvery: +$("#sbrk").value }; };
+    var allSet = function () { return { newPerDay: +$("#npd").value, testLen: +$("#tl").value, startWeek: $("#sw").value, screenLimit: (S.prog && S.prog.settings && S.prog.settings.screenLimit) || 45, breakEvery: 15 }; };
     on("#saveSet", "click", function () { put({ settings: allSet() }, "Saved"); });
-    on("#saveScreen", "click", function () { put({ settings: allSet() }, "Screen time saved"); });
     on("#rename", "click", function () { var n = prompt("New name", c.name); if (n) put({ name: n }, "Renamed"); });
     on("#pin", "click", function () { var n = prompt("New PIN for " + c.name + " (4–8 numbers)"); if (n) put({ pin: n }, "PIN changed"); });
     on("#reset", "click", function () { if (confirm("Reset all of " + c.name + "'s progress? This can't be undone.")) put({ resetProgress: true }, "Progress reset"); });
@@ -1109,8 +1110,7 @@
       '<div class="card"><h3>📚 Reading</h3><table><tr><th></th>' + hdr + "</tr><tr><td>Minutes</td>" + rmins + "</tr></table>" +
       (rd.length ? rd.slice(-8).reverse().map(function (e) { return '<div class="logrow"><b>' + niceDate(e.date) + "</b> · " + esc(e.title || "Book") + " (" + esc(genre(e.genre).name) + ", " + e.mins + ' min)<br><small class="muted">' + esc(e.q) + "</small><br>" + esc(e.a) + "</div>"; }).join("") : '<p class="muted">No reading logged yet.</p>') + "</div>" +
       '<div class="card"><h3>⏱️ Screen time</h3><table><tr><th></th>' + hdr + "</tr><tr><td>Minutes</td>" + mins + "</tr></table>" +
-      '<div class="row" style="margin-top:12px"><div style="flex:1"><label>Daily limit</label><select id="slim">' + [30, 45, 60, 75, 90, 120].map(function (n) { return "<option value=\"" + n + "\" " + (sl === n ? "selected" : "") + ">" + n + " min</option>"; }).join("") + '</select></div><div style="flex:1"><label>Break every</label><select id="sbrk">' + [10, 15, 20, 30].map(function (n) { return "<option value=\"" + n + "\" " + (sb === n ? "selected" : "") + ">" + n + " min</option>"; }).join("") + "</select></div></div>" +
-      '<p class="muted" style="margin-top:6px">Breaks last 5 minutes. The reading timer doesn\'t count as screen time, and reading stays open after the limit.</p><button class="btn block ghost" id="saveScreen">Save screen time</button></div>';
+      '<p class="muted" style="margin-top:10px">No daily limit. After each finished piece of work (a homework job on paper or a piece of weekly practice) she gets a 5-minute break, then 5 minutes of games. Games stay hidden until she has earned time.</p></div>';
   }
 
   // ---------------- homework ----------------
@@ -1230,11 +1230,10 @@
       }
       $app.innerHTML = topbar("Well done! ⭐", false) + '<div class="card center"><div class="celebrate">✏️</div><h2>Brilliant work!</h2><p><b>' + esc(m.title) + "</b> is finished. +3 stars ⭐</p>" +
         '<p class="big2">' + d + " of " + n + " jobs done. Your egg grew! 🥚</p>" +
-        '<h2 style="margin-top:6px">Do you want a break?</h2>' +
-        '<div class="row"><button class="btn sun lg" id="brk" style="flex:1">Yes, a break ☕</button><button class="btn lg" id="hub" style="flex:1">No, next job →</button></div></div>';
-      speak("Brilliant work! Do you want a break?", 0.95);
+        '<p>You\'ve earned <b>5 minutes of games</b> 🎮. First, a 5 minute break!</p>' +
+        '<button class="btn block sun lg" id="hub">Start my break ☕</button></div>';
+      speak("Brilliant work! Time for a 5 minute break.", 0.95);
       on("#hub", "click", function () { go("hwHub", ctx.hw.id); });
-      on("#brk", "click", function () { go("hwBreak", ctx.hw.id); });
     });
     on("#unpaper", "click", function () { ms.paper = false; save(true); go("job", ctx); });
   };
@@ -3292,7 +3291,8 @@
   // ---------- screen time: 45 minutes a day with regular breaks ----------
   var SCREEN = { lastAct: Date.now(), idle: 0, since: 0, saved: 0, warned: "" };
   var NO_COUNT = { screenBreak: 1, screenDone: 1, readTimer: 1, hwBreak: 1 };
-  var NO_GATE = { screenBreak: 1, screenDone: 1, reading: 1, readSetup: 1, readTimer: 1, readThink: 1, book: 1 };
+  var NO_GATE = { screenBreak: 1, screenDone: 1, readTimer: 1 };
+  var WEEKLY_VIEWS = { spellStart: 1, spellDone: 1, trickyStart: 1, numbers: 1, book: 1, tt: 1, ttFamily: 1, ttRun: 1, island: 1, stop: 1, stopQ: 1, reading: 1, readSetup: 1, readTimer: 1, readThink: 1, weekHatch: 1 };
   // Days a grown-up has switched screen time off (no limit, no breaks), from homework.js
   function screenOff() { return (window.SCREEN_TIME_OFF || []).indexOf(today()) >= 0; }
   function screenSet() { var s = (S.prog && S.prog.settings) || {}; return { limit: s.screenLimit || 45, every: s.breakEvery || 15 }; }
@@ -3305,23 +3305,19 @@
     SCREEN.idle = 0;
     var d = dayRec(); d.screen = (d.screen || 0) + 5; SCREEN.since += 5;
     if (Date.now() - SCREEN.saved > 60000) { SCREEN.saved = Date.now(); save(); }
-    var set = screenSet(), used = screenUsed();
-    if (set.limit - used === 5 && SCREEN.warned !== today()) { SCREEN.warned = today(); toast("⏱️ 5 minutes of screen time left today"); }
-    if (SCREEN.since >= set.every * 60) S.breakDue = true;
-    if (S.view === "home" && (S.breakDue || used >= set.limit)) go("home");
+    if (S.view === "home" && S.breakDue) go("home");
   }, 5000);
   function screenGate(view) {
     if (S.role !== "child" || !S.prog || NO_GATE[view] || !VIEWS[view]) return null;
     if (screenOff()) { S.breakDue = false; lsSet("ssg_break_until", null); return null; }
     if (+(lsGet("ssg_break_until") || 0) > Date.now()) return "screenBreak";
-    if (screenUsed() >= screenSet().limit) return "screenDone";
     if (S.breakDue) { S.breakDue = false; lsSet("ssg_break_until", String(Date.now() + 5 * 60000)); return "screenBreak"; }
     return null;
   }
   VIEWS.screenBreak = function (o) {
     var until = +(lsGet("ssg_break_until") || 0), timer = null;
     var ideas = ["🧃 Have a drink of water", "🤸 Do 10 star jumps", "🍎 Have a healthy snack", "🧘 Stretch up to the sky", "🪟 Look out of the window", "💃 Have a little dance"];
-    $app.innerHTML = '<div class="readtimer"><div class="bookanim">🌈</div><h2>Break time!</h2><p>You\'ve been working hard for ' + screenSet().every + ' minutes. Rest your eyes and move your body!</p>' +
+    $app.innerHTML = '<div class="readtimer"><div class="bookanim">🌈</div><h2>Break time!</h2><p>You finished a piece of work. Brilliant! Rest your eyes and move your body for 5 minutes.</p><p class="muted">After your break you can play games for 5 minutes 🎮</p>' +
       '<div class="bigtimer" id="tm">5:00</div><div class="steps" style="text-align:left">' + shuffle(ideas).slice(0, 3).map(function (x) { return "<div>" + x + "</div>"; }).join("") + '</div><div id="bk"></div></div>';
     speak("Break time! Rest your eyes and move your body.", 0.95);
     function tick() {
@@ -3611,6 +3607,7 @@
     if (!got.length) return 0;
     got.forEach(function (s) { p.log[s[0]] = today(); });
     p.bank = (p.bank || 0) + PLAY_SECS * got.length;
+    if (!screenOff()) S.breakDue = true;
     save(true);
     setTimeout(function () { toast("🎮 +" + 5 * got.length + " minutes of game time for " + got.map(function (s) { return s[1]; }).join(", ") + "!"); }, 300);
     return got.length;

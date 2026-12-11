@@ -18,6 +18,64 @@ window.SCREEN_TIME_OFF = ["2026-12-02", "2026-12-07"];
 
 window.HOMEWORK = [
   {
+    id: "hw-2026-12-14",
+    due: "2026-12-14",
+    title: "Brain Buddies week",
+    skills: ["arrays"],
+    missions: [
+      {
+        id: "spell", type: "spelling", emoji: "✏️", colour: "teal",
+        title: "Spelling: le → ly words",
+        mark: "ly",
+        sub: "Look, write, check. Then a test!",
+        tip: "When a word ends in le, swap the le for ly: gentle → gently, simple → simply, possible → possibly, comfortable → comfortably.",
+        words: [
+          ["gently", "She gently stroked the kitten."],
+          ["simply", "The answer was simply too easy!"],
+          ["humbly", "The knight humbly bowed to the queen."],
+          ["nobly", "The brave dog nobly guarded the house."],
+          ["horribly", "The old milk smelled horribly sour."],
+          ["terribly", "I was terribly tired after the long walk."],
+          ["possibly", "Could you possibly pass me the salt?"],
+          ["incredibly", "The rocket flew incredibly fast."],
+          ["comfortably", "The cat slept comfortably on the sofa."],
+          ["probably", "It will probably rain tomorrow."]
+        ],
+        practice: "Listen to each word and spell it.",
+        paper: "Write each word 10 times. Then ask a grown-up to test you."
+      },
+      {
+        id: "istate", type: "istate", emoji: "💬", colour: "coral",
+        title: "English: I statements",
+        sub: "Say how you feel, calmly and clearly",
+        practice: "Build I statements, then write your own.",
+        paper: "Write an I statement for the scenario: your friend keeps talking while you are trying to explain something. Use: I feel … when you … So can you please …"
+      },
+      {
+        id: "arrays", type: "arrays", emoji: "🔵", colour: "sky",
+        title: "Maths: arrays",
+        sub: "3, 4 and 8 times tables",
+        sums: ["3 × 5", "4 × 6", "8 × 3", "3 × 7", "4 × 4", "8 × 2"],
+        practice: "Read and build arrays.",
+        paper: "Draw arrays for multiplication calculations from the 3, 4 and 8 times tables. Write the calculation under each one, e.g. 3 rows of 4, 3 × 4 = 12."
+      },
+      {
+        id: "schoolmap", type: "schoolmap", emoji: "🗺️", colour: "teal",
+        title: "Geography: my journey to school",
+        sub: "Draw a map of your route",
+        practice: "Map skills quiz, then plan your route.",
+        paper: "Draw a map of your journey to school. Include roads, landmarks and places you pass. Label them and use arrows to show your route. Challenge: add a map key and compass directions."
+      },
+      {
+        id: "breathe", type: "breathe", emoji: "🌬️", colour: "plum",
+        title: "Brain Buddies: belly breathing",
+        sub: "Practise at different times of the day",
+        practice: "Follow the breathing bubble, then log when you did it.",
+        paper: "Write down when you practised your belly breathing and when you found it the most helpful."
+      }
+    ]
+  },
+  {
     id: "hw-2026-12-07",
     due: "2026-12-07",
     title: "Responsibility week",

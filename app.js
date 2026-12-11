@@ -1183,6 +1183,10 @@
     if (m.type === "estimate") h += '<div class="papersums">' + m.sums.map(function (x, i) { return "<span><small>" + (i + 1) + ".</small> " + x[0] + " + " + x[1] + "</span>"; }).join("") + '</div><p class="muted">For each: estimate first, then column method, then "Was it a good estimate? How do you know?"</p>';
     if (m.type === "selfie" && ms.plan) h += '<div class="card plancard"><b>My plan</b><br>👀 ' + esc(ms.plan.look) + "<br>😊 " + esc(ms.plan.personality) + "<br>⭐ " + esc(ms.plan.talents) + "<br>🦋 " + esc(ms.plan.sim1) + " · " + esc(ms.plan.sim2) + "<br>🎁 " + esc(ms.plan.met1) + " · " + esc(ms.plan.met2) + "</div>";
     if (m.type === "family" && ms.family) h += '<div class="card plancard"><b>My family plan</b>' + ms.family.map(function (f) { return "<br>" + esc(f.who) + ": " + f.words.join(", "); }).join("") + "</div>";
+    if (m.type === "istate") h += '<div class="card plancard"><b>The problem:</b> Your friend keeps talking while you are trying to explain something.' + (ms.mine ? '<br><br><b>My I statement:</b><br>"I feel ' + esc(ms.mine.feel) + " when " + esc(ms.mine.when) + ". So can you please " + esc(ms.mine.ask) + '."' : "") + "</div>";
+    if (m.type === "arrays") h += '<div class="papersums">' + m.sums.map(function (x, i) { return "<span><small>" + (i + 1) + ".</small> " + x + "</span>"; }).join("") + '</div><p class="muted">Draw an array of dots for each one and write the answer. Then make up some of your own from the 3, 4 and 8 times tables!</p>';
+    if (m.type === "schoolmap") h += '<div class="card plancard"><b>Your map needs:</b><br>🛣️ Roads · 🏪 Landmarks and places · 🏷️ Labels · ➡️ Arrows for your route<br><b>Challenge:</b> 🔑 a map key and 🧭 compass directions' + (ms.route ? "<br><br><b>My route:</b><br>" + ms.route.map(esc).join(" → ") : "") + "</div>";
+    if (m.type === "breathe") h += '<div class="card plancard"><b>Write about your belly breathing:</b><br>1. When did you practise it?<br>2. When was it the most helpful?' + (ms.log && ms.log.length ? "<br><br><b>My log:</b>" + ms.log.map(function (e) { return "<br>" + niceDate(e.d) + ": " + esc(e.when) + (e.how ? " (" + esc(e.how) + ")" : ""); }).join("") : "") + "</div>";
     if (m.type === "diary") h += '<div class="card plancard"><b>Write in your diary:</b><br>1. What my responsibility was' + (ms.resp ? " (" + esc(ms.resp) + ")" : "") + "<br>2. How many days I did it" + (ms.log ? " (" + Object.keys(ms.log).length + " so far)" : "") + "<br>3. One challenge I faced<br>4. How it helped someone else<br>5. What I learned about being responsible</div>";
     if (m.type === "spelling") h += '<div class="chips paperwords">' + m.words.map(function (w) { return '<span class="chip">' + esc(w[0]) + "</span>"; }).join("") + "</div>";
     if (m.type === "colsub" || m.type === "coladd") h += '<div class="papersums">' + m.sums.map(function (x, i) { return "<span><small>" + (i + 1) + ".</small> " + x[0] + (m.type === "coladd" ? " + " : " − ") + x[1] + " =</span>"; }).join("") + "</div>";
@@ -1207,7 +1211,7 @@
       '<p class="center muted" style="margin:-6px 0 12px">About 15 minutes · 2 steps</p>' +
       '<div class="stepcard s1 ' + (ms.done ? "done" : "") + '"><div class="sh"><span class="sn">1</span><div><b>📱 Practise here</b><small>about 5 minutes</small></div>' + (ms.done ? '<span class="sok">✓ Done</span>' : "") + "</div>" +
       "<p>" + esc(m.practice || m.sub) + "</p>" +
-      '<button class="btn block ' + (ms.done ? "ghost" : "") + '" id="prac">' + (m.type === "diary" ? (ms.log && ms.log[today()] ? "Open my diary 📖" : "Tick today in my diary ✓") : ms.done ? "Practise again ↻" : "Start practising ▶") + "</button></div>" +
+      '<button class="btn block ' + (ms.done ? "ghost" : "") + '" id="prac">' + (m.type === "diary" ? (ms.log && ms.log[today()] ? "Open my diary 📖" : "Tick today in my diary ✓") : m.type === "breathe" ? (ms.done ? "Breathe again 🌬️" : "Start belly breathing 🌬️") : ms.done ? "Practise again ↻" : "Start practising ▶") + "</button></div>" +
       '<div class="stepdown">⬇️</div>' +
       '<div class="stepcard s2 ' + (ms.paper ? "done" : "") + '"><div class="sh"><span class="sn">2</span><div><b>✏️ Now do it on paper</b><small>about 10 minutes · in your homework book</small></div>' + (ms.paper ? '<span class="sok">✓ Done</span>' : "") + "</div>" +
       "<p><b>" + esc(m.paper || "Do this part of your homework in your book.") + "</b></p>" + paperDetail(m, ms) +
@@ -2199,6 +2203,219 @@
       on("#back2", "click", function () { go("job", ctx); });
     });
     on("#change", "click", function () { if (confirm("Choose a different job? Your ticks will be cleared.")) { ms.resp = ""; ms.log = {}; save(true); go("hw_diary", ctx); } });
+  };
+
+  // ----- I statements (14 Dec) -----
+  var ISTATE = [
+    { s: "Your friend leaves you out of a game.", feel: ["hurt", "excited", "sleepy"], when: ["you don't invite me to join in", "you share your snack", "you sing a song"], ask: ["invite me next time", "go away forever", "be quiet"] },
+    { s: "Your brother takes your pencil without asking.", feel: ["upset", "proud", "hungry"], when: ["you take my things without asking", "you help me tidy up", "you tell a joke"], ask: ["ask me first next time", "take more pencils", "never talk to me"] },
+    { s: "Someone pushes in front of you in the line.", feel: ["annoyed", "happy", "silly"], when: ["you push in front of me", "you wait your turn", "you smile at me"], ask: ["wait your turn next time", "push harder", "stop playing"] },
+    { s: "A friend laughs when you get an answer wrong.", feel: ["embarrassed", "brave", "bored"], when: ["you laugh at my mistakes", "you clap for me", "you lend me a rubber"], ask: ["be kind when I make a mistake", "laugh louder", "go home"] }
+  ];
+  VIEWS.hw_istate = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id);
+    $app.innerHTML = mTop(ctx, "Practise") +
+      '<div class="card"><p>An <b>I statement</b> tells someone how you feel, calmly and clearly. It has 3 parts:</p>' +
+      '<div class="ipart p1"><b>I feel</b> … <span class="muted">(how you feel)</span></div><div class="ipart p2"><b>when you</b> … <span class="muted">(what they did)</span></div><div class="ipart p3"><b>So can you please</b> … <span class="muted">(what you\'d like)</span></div>' +
+      '<p class="mysent" style="margin-top:10px">"I feel hurt when you don\'t invite me to join in. So can you please invite me next time."</p></div>' +
+      '<button class="mission small' + (ms.game ? " done" : "") + '" id="s1" style="--mc:#ff7a59;--mb:#ffe1d8"><div class="memoji">🧩</div><div style="flex:1"><div class="t">1. Build I statements</div><div class="s">' + (ms.game ? "Score " + ms.game + "/12 ✓" : "4 little problems to solve") + "</div></div></button>" +
+      '<button class="mission small' + (ms.done ? " done" : "") + '" id="s2" style="--mc:#ff7a59;--mb:#ffe1d8"><div class="memoji">💬</div><div style="flex:1"><div class="t">2. My homework I statement</div><div class="s">' + (ms.done ? "Saved ✓" : "Your friend keeps talking while you explain") + "</div></div></button>";
+    backToHub(ctx);
+    on("#s1", "click", function () { go("iBuild", { ctx: ctx, i: 0, part: 0, score: 0, picked: [] }); });
+    on("#s2", "click", function () { go("iMine", { ctx: ctx }); });
+  };
+  VIEWS.iBuild = function (o) {
+    var ctx = o.ctx, sc = ISTATE[o.i], keys = ["feel", "when", "ask"], lbl = ["I feel …", "when you …", "So can you please …"], k = keys[o.part];
+    var opts = o.opts || (o.opts = shuffle(sc[k].slice()));
+    var sofar = (o.picked[0] ? "I feel <b>" + esc(o.picked[0]) + "</b>" : "I feel …") + (o.part > 0 ? " when <b>" + esc(o.picked[1] || "…") + "</b>." : "") + (o.part > 1 ? " So can you please <b>" + esc(o.picked[2] || "…") + "</b>." : "");
+    $app.innerHTML = mTop(ctx, "Problem " + (o.i + 1) + " of 4") + '<div class="progressbar"><div style="width:' + (o.i * 3 + o.part) / 12 * 100 + '%"></div></div>' +
+      '<div class="card"><p class="muted" style="margin-top:0">The problem:</p><h2 style="margin:4px 0 12px">' + esc(sc.s) + '</h2><p class="mysent">' + sofar + "</p>" +
+      '<p><b>Pick: ' + lbl[o.part] + "</b></p>" + opts.map(function (t, i) { return '<button class="choice" data-i="' + i + '">' + esc(t) + "</button>"; }).join("") + '<div id="fb"></div></div>';
+    wireBack(function () { go("hw_istate", ctx); });
+    $$(".choice").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var t = opts[+b.getAttribute("data-i")], ok = t === sc[k][0]; if (ok) o.score++;
+        $$(".choice").forEach(function (c) { c.disabled = true; if (opts[+c.getAttribute("data-i")] === sc[k][0]) c.classList.add("right"); else if (c === b) c.classList.add("wrong"); });
+        o.picked[o.part] = sc[k][0];
+        $("#fb").innerHTML = '<div class="feedback ' + (ok ? "good" : "bad") + '">' + (ok ? "Yes! ⭐" : "A kind, clear choice is: <b>" + esc(sc[k][0]) + "</b>") + "</div>" +
+          '<button class="btn block coral" id="next">' + (o.part < 2 ? "Next part →" : o.i < 3 ? "Next problem →" : "Done") + "</button>";
+        on("#next", "click", function () {
+          o.opts = null;
+          if (o.part < 2) { o.part++; return go("iBuild", o); }
+          if (o.i < 3) { toast("✨ I feel " + o.picked[0] + " when " + o.picked[1] + ". So can you please " + o.picked[2] + "."); o.i++; o.part = 0; o.picked = []; return go("iBuild", o); }
+          var ms = mState(ctx.hw.id, ctx.m.id); ms.game = Math.max(ms.game || 0, o.score); save(true);
+          toast(o.score + " / 12! Now write your own ⭐"); go("hw_istate", ctx);
+        });
+      });
+    });
+  };
+  VIEWS.iMine = function (o) {
+    var ctx = o.ctx, ms = mState(ctx.hw.id, ctx.m.id), p = ms.mine || {};
+    var ideas = { feel: ["frustrated", "upset", "annoyed", "ignored", "sad"], when: ["you keep talking while I'm explaining", "you talk over me", "you don't listen to me"], ask: ["let me finish first", "wait for your turn to talk", "listen until I've finished"] };
+    $app.innerHTML = mTop(ctx, "My I statement") + '<div class="card"><p class="muted" style="margin-top:0">The problem:</p><h2 style="margin:4px 0">Your friend keeps talking while you are trying to explain something.</h2></div>' +
+      [["feel", "I feel …"], ["when", "when …"], ["ask", "So can you please …"]].map(function (r) {
+        return '<div class="card"><label style="margin-top:0">' + r[1] + '</label><input class="pin2" data-k="' + r[0] + '" value="' + esc(p[r[0]] || "") + '" maxlength="80"><div class="chips" style="margin-top:6px">' +
+          ideas[r[0]].map(function (t) { return '<button class="chip idea" data-k="' + r[0] + '">' + esc(t) + "</button>"; }).join("") + "</div></div>";
+      }).join("") + '<p class="mysent" id="prev"></p><div id="fb"></div><button class="btn block coral" id="save">Save ✓</button>';
+    wireBack(function () { go("hw_istate", ctx); });
+    var show = function () { $("#prev").innerHTML = '"I feel <b>' + esc(p.feel || "…") + "</b> when <b>" + esc(p.when || "…") + "</b>. So can you please <b>" + esc(p.ask || "…") + '</b>."'; };
+    $$(".pin2").forEach(function (i) { i.addEventListener("input", function () { p[i.getAttribute("data-k")] = i.value.trim(); show(); }); });
+    $$(".chip.idea").forEach(function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-k"); p[k] = b.textContent; $('.pin2[data-k="' + k + '"]').value = b.textContent; show(); }); });
+    show();
+    on("#save", "click", function () {
+      if (!p.feel || !p.when || !p.ask) { $("#fb").innerHTML = '<div class="feedback bad">Fill in all 3 parts.</div>'; return; }
+      finishMission(ctx, { mine: p }, 5);
+      missionDone(ctx, "<h2>Clear and kind! 💬</h2><p class='mysent'>\"I feel " + esc(p.feel) + " when " + esc(p.when) + ". So can you please " + esc(p.ask) + ".\"</p><p class='muted'>Now write it on paper.</p>");
+    });
+  };
+
+  // ----- arrays for the 3, 4 and 8 times tables (14 Dec) -----
+  function arraySvg(r, c, hi) {
+    var g = 30, W = c * g + 10, H = r * g + 10, h = "";
+    for (var i = 0; i < r; i++) for (var j = 0; j < c; j++) h += '<circle cx="' + (j * g + 20) + '" cy="' + (i * g + 20) + '" r="11" fill="' + (hi ? "#ff7a59" : "#4ea8de") + '"/>';
+    return '<svg viewBox="0 0 ' + (W + 10) + " " + (H + 10) + '" class="arrsvg" style="max-width:' + Math.min(320, (W + 10)) + 'px">' + h + "</svg>";
+  }
+  function arrFacts() { var out = []; [3, 4, 8].forEach(function (t) { for (var n = 2; n <= 6; n++) out.push([t, n]); }); return out; }
+  VIEWS.hw_arrays = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id);
+    $app.innerHTML = mTop(ctx, "Practise") +
+      '<div class="card"><p>An <b>array</b> is dots in neat <b>rows</b>. Each row has the same number.</p><div class="row" style="justify-content:space-around;align-items:flex-end">' +
+      '<div class="center">' + arraySvg(3, 4) + '<p><b>3 rows of 4</b><br>3 × 4 = 12</p></div><div class="center">' + arraySvg(4, 3, true) + '<p><b>4 rows of 3</b><br>4 × 3 = 12</p></div></div>' +
+      '<div class="tipbox">💡 Turn it round and the answer stays the same! 3 × 4 = 4 × 3</div></div>' +
+      '<button class="btn block" id="go">Array game ▶' + (ms.best != null ? " (best " + ms.best + "/6)" : "") + "</button>";
+    backToHub(ctx);
+    on("#go", "click", function () {
+      var f = shuffle(arrFacts()).slice(0, 6).map(function (x, i) { return { r: x[0], c: x[1], mode: i % 2 ? "build" : "read" }; });
+      go("arrQ", { ctx: ctx, qs: f, i: 0, score: 0 });
+    });
+  };
+  VIEWS.arrQ = function (o) {
+    var ctx = o.ctx, q = o.qs[o.i], r = 1, c = 1;
+    var head = mTop(ctx, "Arrays · " + (o.i + 1) + " of 6") + '<div class="progressbar"><div style="width:' + o.i / 6 * 100 + '%"></div></div>';
+    if (q.mode === "read") {
+      $app.innerHTML = head + '<div class="card center"><p class="muted">How many rows? How many in each row?</p>' + arraySvg(q.r, q.c) +
+        '<div class="arrinputs"><input id="a1" inputmode="numeric" placeholder="rows"> × <input id="a2" inputmode="numeric" placeholder="in a row"> = <input id="a3" inputmode="numeric" placeholder="total"></div>' +
+        '<button class="btn block" id="ok">Check ✓</button><div id="fb"></div></div>';
+    } else {
+      $app.innerHTML = head + '<div class="card center"><p class="muted">Make an array for</p><h2 style="margin:0 0 8px">' + q.r + " × " + q.c + "</h2><p class=\"muted\">(" + q.r + " rows of " + q.c + ')</p><div id="arr"></div>' +
+        '<div class="steppers"><div>Rows <button class="btn small ghost" data-s="r-">−</button> <b id="rv">1</b> <button class="btn small ghost" data-s="r+">+</button></div>' +
+        '<div>In each row <button class="btn small ghost" data-s="c-">−</button> <b id="cv">1</b> <button class="btn small ghost" data-s="c+">+</button></div></div>' +
+        '<label>Total</label><input id="a3" inputmode="numeric" style="max-width:120px;text-align:center"><div style="height:10px"></div><button class="btn block" id="ok">Check ✓</button><div id="fb"></div></div>';
+      var paint = function () { $("#arr").innerHTML = arraySvg(r, c); $("#rv").textContent = r; $("#cv").textContent = c; };
+      $$("[data-s]").forEach(function (b) { b.addEventListener("click", function () { var s = b.getAttribute("data-s"); if (s === "r+") r = Math.min(10, r + 1); if (s === "r-") r = Math.max(1, r - 1); if (s === "c+") c = Math.min(10, c + 1); if (s === "c-") c = Math.max(1, c - 1); paint(); }); });
+      paint();
+    }
+    wireBack(function () { go("hw_arrays", ctx); });
+    on("#ok", "click", function () {
+      var ok;
+      if (q.mode === "read") ok = +$("#a1").value === q.r && +$("#a2").value === q.c && +$("#a3").value === q.r * q.c;
+      else ok = r === q.r && c === q.c && +$("#a3").value === q.r * q.c;
+      if (ok) o.score++;
+      $("#ok").remove();
+      $("#fb").innerHTML = '<div class="feedback ' + (ok ? "good" : "bad") + '">' + (ok ? "Yes! ⭐ " : "Not quite. ") + "<b>" + q.r + " rows of " + q.c + "</b>: " + q.r + " × " + q.c + " = <b>" + q.r * q.c + "</b>" + (ok ? "" : arraySvg(q.r, q.c, true)) + "</div>" +
+        '<button class="btn block" id="next">' + (o.i < 5 ? "Next →" : "See my score") + "</button>";
+      on("#next", "click", function () {
+        if (o.i < 5) { o.i++; return go("arrQ", o); }
+        var ms = mState(ctx.hw.id, ctx.m.id);
+        finishMission(ctx, { score: o.score, total: 6, best: Math.max(ms.best || 0, o.score) }, o.score);
+        missionDone(ctx, '<div class="score">' + o.score + " / 6</div><p>Array star! Now draw your arrays on paper. ✏️</p>");
+      });
+    });
+  };
+
+  // ----- map of my journey to school (14 Dec) -----
+  var MAPKEY = [["🏠", "my home"], ["🏫", "school"], ["🌳", "park"], ["🏪", "shop"], ["🚸", "crossing"], ["🚏", "bus stop"], ["🕌", "mosque"], ["⛪", "church"], ["🚦", "traffic lights"]];
+  VIEWS.hw_schoolmap = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id);
+    $app.innerHTML = mTop(ctx, "Practise") +
+      '<div class="card"><p>A good map has <b>labels</b>, <b>arrows</b> to show the route, a <b>key</b> for the symbols, and a <b>compass</b> (N, E, S, W).</p>' +
+      '<div class="compass"><span class="n">N</span><span class="e">E</span><span class="s">S</span><span class="w">W</span><b>🧭</b></div><p class="center muted">Remember: <b>N</b>ever <b>E</b>at <b>S</b>oggy <b>W</b>affles!</p></div>' +
+      '<button class="mission small' + (ms.game ? " done" : "") + '" id="s1" style="--mc:#2a9d8f;--mb:#d6f1ec"><div class="memoji">🧭</div><div style="flex:1"><div class="t">1. Map skills quiz</div><div class="s">' + (ms.game ? "Score " + ms.game + "/6 ✓" : "Compass and map key") + "</div></div></button>" +
+      '<button class="mission small' + (ms.done ? " done" : "") + '" id="s2" style="--mc:#2a9d8f;--mb:#d6f1ec"><div class="memoji">🗺️</div><div style="flex:1"><div class="t">2. Plan my route</div><div class="s">' + (ms.done ? "Route saved ✓" : "What do you pass on the way?") + "</div></div></button>";
+    backToHub(ctx);
+    on("#s1", "click", function () {
+      var dirs = shuffle([["⬆️", "North"], ["➡️", "East"], ["⬇️", "South"], ["⬅️", "West"]]).slice(0, 3).map(function (d) { return { q: "On a map, which direction is " + d[0] + " ?", a: d[1], opts: ["North", "East", "South", "West"] }; });
+      var keys = shuffle(MAPKEY.slice(1)).slice(0, 3).map(function (k) { var wrong = shuffle(MAPKEY.filter(function (x) { return x !== k; })).slice(0, 2).map(function (x) { return x[1]; }); return { q: "In a map key, what could " + k[0] + " stand for?", a: k[1], opts: shuffle([k[1]].concat(wrong)) }; });
+      go("mapQ", { ctx: ctx, qs: shuffle(dirs.concat(keys)), i: 0, score: 0 });
+    });
+    on("#s2", "click", function () { go("routePlan", { ctx: ctx }); });
+  };
+  VIEWS.mapQ = function (o) {
+    var ctx = o.ctx, q = o.qs[o.i];
+    $app.innerHTML = mTop(ctx, "Map skills · " + (o.i + 1) + "/6") + '<div class="card center"><h2 style="margin:8px 0 16px">' + q.q + "</h2>" + q.opts.map(function (t) { return '<button class="choice" data-t="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + '<div id="fb"></div></div>';
+    wireBack(function () { go("hw_schoolmap", ctx); });
+    $$(".choice").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var ok = b.getAttribute("data-t") === q.a; if (ok) o.score++;
+        $$(".choice").forEach(function (c) { c.disabled = true; if (c.getAttribute("data-t") === q.a) c.classList.add("right"); else if (c === b) c.classList.add("wrong"); });
+        $("#fb").innerHTML = '<div class="feedback ' + (ok ? "good" : "bad") + '">' + (ok ? "Yes! ⭐" : "It's <b>" + esc(q.a) + "</b>.") + "</div>" + '<button class="btn block" id="next">' + (o.i < 5 ? "Next →" : "Done") + "</button>";
+        on("#next", "click", function () {
+          if (o.i < 5) { o.i++; return go("mapQ", o); }
+          var ms = mState(ctx.hw.id, ctx.m.id); ms.game = Math.max(ms.game || 0, o.score); save(true);
+          toast(o.score + " / 6! Now plan your route ⭐"); go("hw_schoolmap", ctx);
+        });
+      });
+    });
+  };
+  VIEWS.routePlan = function (o) {
+    var ctx = o.ctx, ms = mState(ctx.hw.id, ctx.m.id);
+    o.list = o.list || (ms.route ? ms.route.slice() : ["🏠 My home"]);
+    var L = o.list;
+    $app.innerHTML = mTop(ctx, "Plan my route") + '<p class="muted center">Add the places you pass, in order, from home to school.</p>' +
+      '<div class="card"><div class="route">' + L.map(function (x, i) { return '<div class="rstop"><span>' + esc(x) + "</span>" + (i ? '<button class="iconbtn" data-del="' + i + '" aria-label="Remove">✕</button>' : "") + "</div>" + '<div class="rarrow">⬇️</div>'; }).join("") + '<div class="rstop end">🏫 School</div></div></div>' +
+      '<div class="card"><label style="margin-top:0">Add a place</label><div class="chips">' + MAPKEY.slice(2).map(function (k) { return '<button class="chip idea" data-add="' + esc(k[0] + " " + k[1].charAt(0).toUpperCase() + k[1].slice(1)) + '">' + k[0] + " " + k[1] + "</button>"; }).join("") + "</div>" +
+      '<label>Or type one (e.g. a road name or a shop)</label><div class="row"><input id="own" maxlength="40" style="flex:1"><button class="btn small" id="addown">Add</button></div></div>' +
+      '<div id="fb"></div><button class="btn block" id="save">Save my route ✓</button>';
+    wireBack(function () { go("hw_schoolmap", ctx); });
+    var redraw = function () { var y = window.scrollY; go("routePlan", o); window.scrollTo(0, y); };
+    $$("[data-add]").forEach(function (b) { b.addEventListener("click", function () { L.push(b.getAttribute("data-add")); redraw(); }); });
+    $$("[data-del]").forEach(function (b) { b.addEventListener("click", function () { L.splice(+b.getAttribute("data-del"), 1); redraw(); }); });
+    on("#addown", "click", function () { var v = $("#own").value.trim(); if (v) { L.push("📍 " + v); redraw(); } });
+    on("#save", "click", function () {
+      if (L.length < 3) { $("#fb").innerHTML = '<div class="feedback bad">Add at least 2 places you pass on the way.</div>'; return; }
+      finishMission(ctx, { route: L.concat(["🏫 School"]) }, 5);
+      missionDone(ctx, "<h2>Great route! 🗺️</h2><p>" + L.concat(["🏫 School"]).map(esc).join(" → ") + "</p><p class='muted'>Now draw your map on paper with labels, arrows, a key and a compass.</p>");
+    });
+  };
+
+  // ----- Brain Buddies belly breathing (14 Dec) -----
+  var BREATHE_WHEN = ["Before school 🌅", "When I felt cross 😠", "When I felt worried 😟", "Before a test ✏️", "Before bed 🌙", "After playing 🏃", "When I was upset 😢"];
+  VIEWS.hw_breathe = function (ctx) {
+    var ms = mState(ctx.hw.id, ctx.m.id), log = ms.log || [];
+    $app.innerHTML = mTop(ctx, "Belly breathing") +
+      '<div class="card center"><p>Put one hand on your <b>chest</b> and one on your <b>tummy</b>. Follow the bubble!</p>' +
+      '<div class="breath" id="bub"><span id="btxt">Ready?</span></div><p class="big2" id="bcount"></p>' +
+      '<button class="btn block sun" id="go">Start (5 breaths) ▶</button></div>' +
+      '<div class="card"><h3>📖 When did I practise?</h3>' + (log.length ? log.map(function (e) { return '<div class="logrow"><b>' + niceDate(e.d) + "</b> · " + esc(e.when) + "</div>"; }).join("") : '<p class="muted">Nothing yet. Do a breathing round, then log it!</p>') + "</div>";
+    backToHub(ctx);
+    on("#go", "click", function () {
+      $("#go").remove();
+      var n = 0, bub = $("#bub"), txt = $("#btxt");
+      function round() {
+        if (!document.body.contains(bub)) return;
+        if (n >= 5) { txt.textContent = "Well done! 🌟"; bub.className = "breath"; speak("Well done!", 0.9); return go("breatheLog", { ctx: ctx }); }
+        n++; $("#bcount").textContent = "Breath " + n + " of 5";
+        bub.className = "breath in"; txt.textContent = "Breathe in through your nose… 1, 2, 3, 4";
+        setTimeout(function () { if (!document.body.contains(bub)) return; bub.className = "breath out"; txt.textContent = "Breathe out slowly through your mouth…"; setTimeout(round, 6000); }, 4000);
+      }
+      speak("Breathe in through your nose, and let your tummy get bigger.", 0.9);
+      round();
+    });
+  };
+  VIEWS.breatheLog = function (o) {
+    var ctx = o.ctx, ms = mState(ctx.hw.id, ctx.m.id);
+    $app.innerHTML = mTop(ctx, "Log my breathing") + '<div class="card"><h3>When did you use belly breathing?</h3><div class="chips">' +
+      BREATHE_WHEN.map(function (w) { return '<button class="chip idea" data-w="' + esc(w) + '">' + esc(w) + "</button>"; }).join("") + "</div>" +
+      '<label>Or type your own</label><input id="own" maxlength="60"><label>Did it help? How did you feel after?</label><input id="how" maxlength="100" placeholder="e.g. I felt calmer"><div style="height:10px"></div><button class="btn block sun" id="save">Save ✓</button></div>';
+    wireBack(function () { go("hw_breathe", ctx); });
+    var w = "";
+    $$("[data-w]").forEach(function (b) { b.addEventListener("click", function () { w = b.getAttribute("data-w"); $$("[data-w]").forEach(function (x) { x.classList.toggle("on", x === b); }); }); });
+    on("#save", "click", function () {
+      var when = $("#own").value.trim() || w; if (!when) return toast("Pick when you practised");
+      ms.log = (ms.log || []).concat([{ d: today(), when: when, how: $("#how").value.trim() }]);
+      if (!ms.done) finishMission(ctx, {}, 3); else save(true);
+      toast("Saved! Try it again at another time today 🌬️"); go("job", ctx);
+    });
   };
 
   // ----- rock hunt mission -----
@@ -4248,6 +4465,10 @@
     var a, b; do { a = rand(112, 689); b = rand(108, 299); } while (a % 100 === 50 || b % 100 === 50 || a + b > 999);
     return { q: "Estimate <b>" + a + " + " + b + "</b> (round each to the nearest 100)", answer: r100(a) + r100(b), explain: "Round to the nearest 100:", worked: "<p>" + a + " → " + r100(a) + ", " + b + " → " + r100(b) + ". " + r100(a) + " + " + r100(b) + " = <b>" + (r100(a) + r100(b)) + "</b> (exact: " + (a + b) + ")</p>" };
   } };
+  SKILLS.arrays = { name: "Arrays", gen: function () {
+    var t = pick([3, 4, 8]), n = rand(2, 9);
+    return { q: "An array has <b>" + t + " rows of " + n + "</b>. How many dots?", answer: t * n, explain: "Rows × dots in each row:", worked: arraySvg(t, n) + "<p>" + t + " × " + n + " = <b>" + t * n + "</b></p>" };
+  } };
   // ----- parent view of homework -----
   function parentHomework(p) {
     var hws = (window.HOMEWORK || []).filter(function (hw) { return !hw.done && daysUntil(hw.due) >= -21; });
@@ -4264,6 +4485,10 @@
         if (m.type === "estimate" && ms.total) detail = "Estimating practice " + ms.score + "/" + ms.total;
         if (m.type === "selfie" && ms.plan) detail = "Plan: " + esc([ms.plan.look, ms.plan.personality, ms.plan.talents, ms.plan.sim1, ms.plan.sim2, ms.plan.met1, ms.plan.met2].join(" · "));
         if (m.type === "family" && ms.family) detail = ms.family.map(function (f) { return esc(f.who) + ": " + f.words.join(", "); }).join(" · ");
+        if (m.type === "istate" && ms.mine) detail = "“I feel " + esc(ms.mine.feel) + " when " + esc(ms.mine.when) + ". So can you please " + esc(ms.mine.ask) + ".”";
+        if (m.type === "arrays" && ms.total) detail = "Array game " + ms.score + "/" + ms.total;
+        if (m.type === "schoolmap" && ms.route) detail = "Route: " + ms.route.map(esc).join(" → ");
+        if (m.type === "breathe" && ms.log) detail = ms.log.map(function (e) { return niceDate(e.d) + ": " + esc(e.when) + (e.how ? " (" + esc(e.how) + ")" : ""); }).join("<br>");
         if (m.type === "diary" && ms.resp) detail = esc(ms.resp) + " · " + Object.keys(ms.log || {}).length + " days" + Object.keys(ms.log || {}).sort().map(function (d) { return ms.log[d].note ? "<br>" + niceDate(d) + ": " + esc(ms.log[d].note) : ""; }).join("");
         if (m.type === "rocks") detail = (ms.sorted != null ? "Rock or not " + ms.sorted + "/10. " : "") + (ms.quiz != null ? "Families quiz " + ms.quiz + "/6. " : "") +
           (ms.list || []).map(function (r) { return esc(r.thing) + " – " + esc(r.rock); }).join(", ");
